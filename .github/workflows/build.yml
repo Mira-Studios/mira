@@ -229,10 +229,43 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build app
-        run: npm run build --workspace apps/desktop -- --mac --x64 --arm64 --publish never
+      - name: Build macOS renderer
+        run: npm run desktop:build:renderer
         env:
           VITE_DEV: "false"
+
+      - name: Sign and notarize Mira for Intel and Apple silicon
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for key in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing macOS release secret $key"
+              exit 1
+            fi
+          done
+          npx --no-install electron-builder --mac --x64 --arm64 --publish never --config.forceCodeSigning=true
+
+      - name: Verify both macOS signatures and notarization tickets
+        working-directory: apps/desktop/release
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apps=(mac*/Mira.app)
+          if [[ ${#apps[@]} -ne 2 ]]; then
+            echo "::error::Expected two packaged Mira apps"
+            exit 1
+          fi
+          for app in "${apps[@]}"; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
 
       - name: Upload macOS Assets to Existing Release
         uses: softprops/action-gh-release@v1
