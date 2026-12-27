@@ -43,6 +43,7 @@ const environment = {
   MIRA_TEST_USER_DATA_DIR: data,
   MIRA_PROFILE_TEST_CONTROL: root,
   MIRA_PERMISSION_TEST: '1',
+  MIRA_TEST_PAUSE_BEFORE_BLUETOOTH: '1',
 };
 delete environment.ELECTRON_RUN_AS_NODE;
 const child = spawn(createRequire(import.meta.url)('electron') as string, [fixture], {
@@ -350,6 +351,53 @@ try {
     async () => await evaluate<boolean>(`!document.querySelector('[data-tab-id="${b}"]')`),
     'Empty returnValue in the page and an embedded frame closes without a warning',
   );
+  // Use a real WebAuthn ceremony on localhost with an isolated virtual USB key.
+  await select(a);
+  await evaluate(`${guest(aGuest)}.src=${JSON.stringify(url.replace('127.0.0.1', 'localhost'))};true`);
+  await until(async () => await evaluate<boolean>(
+    `${guest(aGuest)}.executeJavaScript("location.hostname === 'localhost' && document.readyState === 'complete'")`
+  ), 'Local passkey page loaded');
+  await command('virtual-authenticator', { webContentsId: aGuest });
+  const ceremony = async (method: 'get' | 'create') => {
+    await runA(`
+      window.ceremony = 'pending';
+      navigator.credentials.${method}({publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)), timeout: 10000,
+        ${method === 'create' ? `rp: {name:'Test'}, user: {name:'test',displayName:'Test',id:new Uint8Array([1])},
+          pubKeyCredParams:[{type:'public-key',alg:-7}], authenticatorSelection:{residentKey:'required'}` : ''}
+      }}).then(c => window.ceremony = c.type, e => window.ceremony = e.name + ': ' + e.message);
+      true`);
+    await interaction(method === 'create' ? 'Create a passkey?' : 'Use a passkey?');
+    const hasPhone = await evaluate<boolean>("document.querySelector('.site-interaction-actions').children.length === 3");
+    if (process.platform === 'darwin' && fs.existsSync(path.join(desktop,'native/phone-passkey/target/debug/mira-phone-passkey'))) {
+      assert.ok(hasPhone, 'Phone choice available on Mac');
+    }
+    await runA(`history.pushState(null, '', '/signin/${method}'); true`);
+    await evaluate("document.querySelector('.site-interaction-primary').focus();true");
+    await respond(hasPhone || process.platform === 'darwin' ? 'Security key' : method === 'create' ? 'Create passkey' : 'Use passkey');
+    await until(async () => (await runA('window.ceremony')) !== 'pending', 'Credential request resolves');
+    assert.equal(await runA('window.ceremony'), 'public-key');
+  };
+  await ceremony('create');
+  await ceremony('get');
+  if (process.platform === 'darwin' && fs.existsSync(path.join(desktop, 'native/phone-passkey/target/debug/mira-phone-passkey'))) {
+    await runA(`window.abortPhone = new AbortController();
+      navigator.credentials.get({publicKey:{challenge:new Uint8Array(8194).subarray(1,8193),
+        extensions:{appid:location.origin + '/u2f', uvm:true, prf:{eval:{first:new Uint8Array(32)}}}}, signal:abortPhone.signal})
+        .catch(e => window.phoneError=e.name);true`);
+    await interaction('Use a passkey?');
+    assert.equal(await evaluate("document.querySelector('.site-interaction-primary').textContent"), 'Use passkey');
+    assert.equal(await evaluate("!!document.querySelector('.phone-passkey-qr')"), false, 'Waits for approval');
+    await evaluate("document.querySelector('.site-interaction-primary').click();true");
+    await until(async () => await evaluate<boolean>("!!document.querySelector('svg.phone-passkey-qr path')"), 'Native FIDO QR appears');
+    await select(editor);
+    await noInteraction();
+    await select(a);
+    await interaction('Use your phone');
+    await runA('abortPhone.abort();true');
+    await noInteraction();
+    assert.equal(await runA('window.phoneError'), 'AbortError');
+  }
   console.log(
     `PASS: permission, passkey, JavaScript and editor-save prompts stay with source tabs; background requests stay hidden, drafts survive, tabs remain clickable and navigation cancels stale requests.\nArtifacts: ${root}`,
   );

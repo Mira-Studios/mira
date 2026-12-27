@@ -22,6 +22,25 @@ dev runs without sharing the installed app's profile. Both apps can run at the
 same time. Development does not register OS link handlers or change the installed
 app's Windows taskbar tasks.
 
+### Phone passkeys on macOS
+
+With Rust installed through rustup, run `npm run build:phone --workspace apps/desktop`
+from the repository root before starting Mira Dev. The macOS packaging hook builds
+the helper automatically. Install both targets with
+`rustup target add aarch64-apple-darwin x86_64-apple-darwin` for a two-architecture build.
+
+On macOS, **Use passkey** or **Create passkey** starts a single FIDO hybrid session. Scan the code with
+a nearby phone and approve on that device. Both devices need Bluetooth and an
+internet connection. Mira supports top-level HTTPS requests and localhost tests,
+discoverable ES256 registration and sign-in. Platform-only registration and
+unsupported extensions stay with Chromium. The Rust helper uses the pinned
+`webauthn-authenticator-rs` transport. Its build script exposes the token field in
+a local copy to preserve the credential ID and user handle in CTAP responses.
+
+Run `npm run test:phone --workspace apps/desktop` and the tab prompt integration
+test after building the renderer. The debug test pauses before Bluetooth discovery.
+Verify registration and sign-in on physical phones before releasing.
+
 ## Building
 
 

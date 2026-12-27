@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { electron } from '../electronBridge';
+import { QRCodeSVG } from 'qrcode.react';
 import { X } from 'lucide-react';
 import './SiteInteractionPrompts.css';
 import { usePromptPresence } from '../hooks/usePromptPresence';
@@ -9,6 +10,9 @@ type Request = {
   requestId: string;
   kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey';
   site: string;
+  phoneAvailable?: boolean;
+  connecting?: boolean;
+  qr?: string;
   message: string;
   defaultValue: string;
   intent: 'get' | 'create';
@@ -42,15 +46,17 @@ function Interaction({
   const passkey = request.kind === 'passkey';
   const leave = request.kind === 'beforeunload';
   const alert = request.kind === 'alert';
-  const title = request.app
-    ? (request.title ?? 'Mira')
-    : leave
-      ? 'Leave site?'
-      : passkey
-        ? request.intent === 'create'
-          ? 'Create a passkey?'
-          : 'Use a passkey?'
-        : request.site;
+  const title = request.connecting
+    ? 'Use your phone'
+    : request.app
+      ? (request.title ?? 'Mira')
+      : leave
+        ? 'Leave site?'
+        : passkey
+          ? request.intent === 'create'
+            ? 'Create a passkey?'
+            : 'Use a passkey?'
+          : request.site;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const element = panel.current;
@@ -87,9 +93,7 @@ function Interaction({
         aria-modal={passkey ? undefined : true}
         aria-labelledby={`interaction-title-${request.requestId}`}
         aria-describedby={
-          !passkey && (leave || request.message)
-            ? `interaction-message-${request.requestId}`
-            : undefined
+          leave || request.message ? `interaction-message-${request.requestId}` : undefined
         }
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
@@ -121,10 +125,23 @@ function Interaction({
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-        {!passkey && (leave || request.message) && (
-          <p id={`interaction-message-${request.requestId}`}>
+        {(leave || request.message) && (
+          <p
+            id={`interaction-message-${request.requestId}`}
+            aria-live={passkey ? 'polite' : undefined}
+          >
             {leave ? 'Changes may not be saved.' : request.message}
           </p>
+        )}
+        {request.qr && (
+          <QRCodeSVG
+            className="phone-passkey-qr"
+            value={request.qr}
+            size={232}
+            marginSize={4}
+            level="M"
+            title="Scan to use a passkey on your phone"
+          />
         )}
         {request.kind === 'prompt' && (
           <input
@@ -150,23 +167,33 @@ function Interaction({
               className="theme-btn theme-btn-nav"
               onClick={() => respond(false)}
             >
-              {request.cancelLabel ?? (leave ? 'Stay' : passkey ? 'Not now' : 'Cancel')}
+              {request.cancelLabel ??
+                (leave ? 'Stay' : passkey && !request.connecting ? 'Not now' : 'Cancel')}
             </button>
           )}
-          <button
-            ref={alert ? cancelButton : undefined}
-            className="theme-btn theme-btn-nav site-interaction-primary"
-            onClick={() => respond(true)}
-          >
-            {request.confirmLabel ??
-              (leave
-                ? 'Leave'
-                : passkey
-                  ? request.intent === 'create'
-                    ? 'Create passkey'
-                    : 'Use passkey'
-                  : 'OK')}
-          </button>
+          {request.phoneAvailable && (
+            <button className="theme-btn theme-btn-nav" onClick={() => respond(true, 'usb')}>
+              Security key
+            </button>
+          )}
+          {!request.connecting && (
+            <button
+              ref={alert ? cancelButton : undefined}
+              className="theme-btn theme-btn-nav site-interaction-primary"
+              onClick={() => respond(true, request.phoneAvailable ? 'phone' : value)}
+            >
+              {request.confirmLabel ??
+                (leave
+                  ? 'Leave'
+                  : passkey
+                    ? electron?.isMacOS && !request.phoneAvailable
+                      ? 'Security key'
+                      : request.intent === 'create'
+                        ? 'Create passkey'
+                        : 'Use passkey'
+                    : 'OK')}
+            </button>
+          )}
         </div>
       </section>
     </div>

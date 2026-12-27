@@ -145,6 +145,70 @@ contextBridge.executeInMainWorld({ func: () => {
     allowNextUnload: () => { allowNext = true; },
   }) });
 
+  // Only send the fields used by the phone transport. USB and other requests
+  // stay on the original Chromium API, with their full set of options.
+  // Copy the exact BufferSource slice before it crosses the isolated-world
+  // bridge. Nested typed arrays can otherwise lose their byte representation.
+  const bytes = value => {
+    if (value == null) throw new TypeError('Expected a BufferSource');
+    const view = ArrayBuffer.isView(value)
+      ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value);
+    return view.toBase64({alphabet:'base64url', omitPadding:true});
+  };
+  const phoneOptions = (method, options) => {
+    if (options.mediation === 'silent') return;
+    const pk = options.publicKey;
+    const create = method === 'create';
+    // A legacy AppID hint is only relevant to U2F. Phone assertions always
+    // use the validated WebAuthn RP ID. Leave operations requiring additional
+    // authenticator outputs or writes with Chromium.
+    const ext = pk.extensions ?? {};
+    if (ext.payment?.isPayment || ext.largeBlob?.write || ext.largeBlob?.support === 'required' ||
+        ext.enforceCredentialProtectionPolicy || ext.credBlob || ext.getCredBlob) return;
+    // A site can request optional PRF output during sign-in. Our hybrid
+    // transport doesn't implement PRF, so omit its inputs and results. Never
+    // synthesize extension output. USB still receives the complete options.
+    if (create && (ext.prf?.eval || ext.prf?.evalByCredential || ext.hmacGetSecret)) return;
+    if (create && pk.authenticatorSelection?.authenticatorAttachment === 'platform') return;
+    if (create && pk.pubKeyCredParams?.length &&
+        !pk.pubKeyCredParams.some(p => p.type === 'public-key' && p.alg === -7)) return;
+    const list = (create ? pk.excludeCredentials : pk.allowCredentials) ?? [];
+    if (list.some(c => c.type !== 'public-key')) return;
+    return {
+      challenge: bytes(pk.challenge), rpId: create ? pk.rp?.id : pk.rpId,
+      ids: list.map(c => bytes(c.id)), rpName: pk.rp?.name,
+      name: pk.user?.name, displayName: pk.user?.displayName,
+      userId: create ? bytes(pk.user?.id) : undefined,
+    };
+  };
+  const phoneCredential = (result, options) => {
+    const decode = value => Uint8Array.fromBase64(value, {alphabet:'base64url'}).buffer;
+    const data = result.response;
+    const create = !!data.attestationObject;
+    const response = Object.create(create ? AuthenticatorAttestationResponse.prototype : AuthenticatorAssertionResponse.prototype);
+    const define = (obj, fields) => {
+      for (const [key, value] of Object.entries(fields)) Object.defineProperty(obj, key, {value, enumerable:true});
+    };
+    define(response, {clientDataJSON: decode(data.clientDataJSON)});
+    define(response, create ? {
+      attestationObject: decode(data.attestationObject), getTransports: () => ['hybrid'],
+      getAuthenticatorData: () => decode(data.authenticatorData),
+      getPublicKey: () => decode(data.publicKey), getPublicKeyAlgorithm: () => data.publicKeyAlgorithm,
+    } : {
+      authenticatorData: decode(data.authenticatorData), signature: decode(data.signature),
+      userHandle: data.userHandle ? decode(data.userHandle) : null,
+    });
+    const extensions = () => {
+      const inputs = options.publicKey.extensions;
+      if (!create && inputs?.appid) return {appid:false};
+      return create && inputs?.credProps ? {credProps:{rk:true}} : {};
+    };
+    const credential = Object.create(PublicKeyCredential.prototype);
+    const fields = {id:result.id, type:'public-key', authenticatorAttachment:'cross-platform'};
+    define(credential, {...fields, rawId:decode(result.id), response, getClientExtensionResults:extensions,
+      toJSON: () => ({...fields, rawId:result.id, response:data, clientExtensionResults:extensions()})});
+    return credential;
+  };
   const credentials = navigator.credentials;
   if (!credentials) return;
   for (const method of ['get', 'create']) {
@@ -158,10 +222,13 @@ contextBridge.executeInMainWorld({ func: () => {
       const abort = () => { aborted = true; bridge.cancelPasskey(clientId); };
       signal?.addEventListener('abort', abort, { once: true });
       let approved;
-      try { approved = await bridge.passkey({ clientId, intent: method }); }
+      let phone;
+      try { phone = phoneOptions(method, options); } catch { /* Leave unsupported options to Chromium. */ }
+      try { approved = await bridge.passkey({ clientId, intent: method, phone }); }
       finally { signal?.removeEventListener('abort', abort); }
       if (aborted || signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
       if (!approved) throw new DOMException('The passkey request was dismissed.', 'NotAllowedError');
+      if (typeof approved === 'object') return phoneCredential(approved, options);
       return original(method === 'get' && options.mediation === 'conditional'
         ? { ...options, mediation: 'optional' } : options);
     };

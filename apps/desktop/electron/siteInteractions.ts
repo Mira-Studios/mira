@@ -1,12 +1,20 @@
 import { app, BrowserWindow, ipcMain, webContents, type WebContents } from 'electron';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { phoneRequest, runPhone, type PhoneRequest, type PhoneCredential } from './phonePasskey.ts';
 import { randomUUID } from 'node:crypto';
 import { confirmEditorWindowClose } from './fileEditors.ts';
 
 type Kind = 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey';
-type Answer = { accepted: boolean; value?: string };
+type Answer = { accepted: boolean; value?: string; credential?: PhoneCredential };
+const phoneBinary = process.platform !== 'darwin' ? '' : app.isPackaged
+  ? join(process.resourcesPath, 'mira-phone-passkey')
+  : join(import.meta.dirname, '../native/phone-passkey/target/debug/mira-phone-passkey');
 type Pending = {
   source: WebContents; hostId: number; kind: Kind; clientId?: string;
   payload: Record<string, unknown>;
+  phone?: PhoneRequest;
+  stop?: () => void;
   reply: (answer: Answer) => void;
 };
 const pending = new Map<string, Pending>();
@@ -29,16 +37,22 @@ function finish(id: string, answer: Answer): void {
   const request = pending.get(id);
   if (!request) return;
   pending.delete(id);
+  request.stop?.();
   try { request.reply(answer); } catch { /* The requesting frame may have navigated. */ }
   const host = BrowserWindow.fromId(request.hostId);
   if (host && !host.isDestroyed() && !host.webContents.isDestroyed()) host.webContents.send('site-interaction-cancel', id);
 }
 
-function cancelFor(contents: WebContents): void {
-  for (const [id, request] of pending) if (request.source === contents) finish(id, { accepted: false });
+function cancelFor(contents: WebContents, sameDocument = false): void {
+  for (const [id, request] of pending) {
+    if (request.source !== contents) continue;
+    // Sign-in flows can update history while the same document awaits WebAuthn.
+    if (sameDocument && request.kind === 'passkey') continue;
+    finish(id, { accepted: false });
+  }
 }
 
-function ask(source: WebContents, kind: Kind, data: Record<string, unknown>, reply: Pending['reply']): void {
+function ask(source: WebContents, kind: Kind, data: Record<string, unknown>, reply: Pending['reply'], phone?: PhoneRequest): void {
   const host = hostFor(source);
   if (!host || host.isDestroyed() || host.webContents.isDestroyed()) { reply({ accepted: false }); return; }
   if (kind === 'passkey') {
@@ -51,7 +65,7 @@ function ask(source: WebContents, kind: Kind, data: Record<string, unknown>, rep
   let site = 'This page';
   try { site = new URL(typeof data.url === 'string' ? data.url : source.getURL()).hostname || site; } catch { /* Local page. */ }
   const payload = {
-    requestId, kind, webContentsId: source.id, site,
+    requestId, kind, webContentsId: source.id, site, phoneAvailable: !!phone,
     message: typeof data.message === 'string' ? data.message.slice(0, 4000) : '',
     defaultValue: typeof data.defaultValue === 'string' ? data.defaultValue.slice(0, 4000) : '',
     intent: data.intent === 'create' ? 'create' : 'get',
@@ -62,7 +76,7 @@ function ask(source: WebContents, kind: Kind, data: Record<string, unknown>, rep
     secondaryLabel: data.app === true && typeof data.secondaryLabel === 'string' ? data.secondaryLabel.slice(0, 60) : undefined,
     tabId: data.app === true && typeof data.tabId === 'string' ? data.tabId : undefined,
   };
-  pending.set(requestId, { source, hostId: host.id, kind, reply, clientId, payload });
+  pending.set(requestId, { source, hostId: host.id, kind, reply, clientId, payload, phone });
   host.webContents.send('site-interaction-request', payload);
 }
 
@@ -207,7 +221,35 @@ export function setupSiteInteractions(getWindow: typeof resolveWindow, onBeforeW
   ipcMain.handle('webview-passkey-request', (event, raw: unknown) => {
     const data = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
     if (typeof data.clientId !== 'string') return false;
-    return new Promise<boolean>((resolve) => ask(event.sender, 'passkey', { ...data, app: false, url: event.senderFrame?.url }, (answer) => resolve(answer.accepted)));
+    const frame = event.senderFrame;
+    if (!frame || frame.detached || event.sender.getType() !== 'webview') return false;
+    let phone: PhoneRequest | undefined;
+    let message = '';
+    if (phoneBinary) {
+      message = 'Connect your security key to continue.';
+      if (data.phone && typeof data.phone === 'object' && existsSync(phoneBinary)) {
+        // Use the browser's frame origins, never a domain supplied by the page.
+        let sameOrigin = true;
+        for (let parent = frame.parent; parent; parent = parent.parent) {
+          if (parent.origin !== frame.origin) sameOrigin = false;
+        }
+        if (!sameOrigin) {
+          message = 'Open the sign-in page in its own tab to use your phone.';
+        } else {
+          try {
+            phone = phoneRequest(frame.origin, data.intent, data.phone as Record<string, unknown>);
+            message = data.intent === 'create'
+              ? 'Save this passkey on your phone or a security key.'
+              : 'Use your phone or a security key to sign in.';
+          } catch {
+            // Chromium handles requests the phone transport cannot validate.
+          }
+        }
+      }
+    }
+    return new Promise<boolean | PhoneCredential>((resolve) => ask(event.sender, 'passkey', {
+      clientId: data.clientId, intent: data.intent, url: frame.url, message,
+    }, (answer) => resolve(answer.credential ?? answer.accepted), phone));
   });
   ipcMain.on('webview-passkey-cancel', (event, clientId: unknown) => {
     for (const [id, request] of pending) {
@@ -219,6 +261,26 @@ export function setupSiteInteractions(getWindow: typeof resolveWindow, onBeforeW
     const id = typeof data.requestId === 'string' ? data.requestId : '';
     const request = pending.get(id);
     if (!request || BrowserWindow.fromWebContents(event.sender)?.id !== request.hostId) return false;
+    if (request.phone && data.accepted === true && data.value === 'phone') {
+      if (request.stop || request.source.isDestroyed()) return false;
+      const update = (message: string, qr?: string) => {
+        if (!pending.has(id) || event.sender.isDestroyed()) return;
+        Object.assign(request.payload, {message, qr, connecting: !!request.stop});
+        event.sender.send('site-interaction-request', request.payload);
+      };
+      request.stop = runPhone(phoneBinary, request.phone, qr => {
+        if (qr) update('Turn on Bluetooth on both devices, then scan this code with your phone’s camera.', qr);
+        else update('Follow the instructions on your phone.');
+      }, credential => {
+        if (credential) finish(id, {accepted:true, credential});
+        else {
+          request.stop = undefined;
+          update('Couldn’t connect to your phone. Check Bluetooth and try again.');
+        }
+      });
+      update('Preparing QR code…');
+      return true;
+    }
     finish(id, { accepted: data.accepted === true, value: typeof data.value === 'string' ? data.value : undefined });
     return true;
   });
@@ -226,7 +288,7 @@ export function setupSiteInteractions(getWindow: typeof resolveWindow, onBeforeW
     contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
       if (isMainFrame && !isInPlace) { cancelFor(contents); unloadDecisions.delete(contents.id); }
     });
-    contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame) cancelFor(contents); });
+    contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame) cancelFor(contents, true); });
     contents.once('destroyed', () => { cancelFor(contents); unloadDecisions.delete(contents.id); });
     contents.on('render-process-gone', () => cancelFor(contents));
   });

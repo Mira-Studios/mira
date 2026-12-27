@@ -210,6 +210,9 @@ jobs:
       - create-release
     runs-on: macos-latest
     steps:
+      - name: Prepare Rust targets for phone passkeys
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
       - name: Checkout code
         uses: actions/checkout@v4
         with:

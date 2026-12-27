@@ -10,6 +10,8 @@
   "homepage": "https://mira.fatalmistake02.com",
   "repository": "https://github.com/FatalMistake02/mira",
   "scripts": {
+    "build:phone": "node native/phone-passkey/build.mjs",
+    "test:phone": "node --test tests/phonePasskey.test.ts",
     "dev:react": "vite",
     "dev:electron": "wait-on http://localhost:5173 && electron .",
     "dev": "concurrently \"npm run dev:react\" \"npm run dev:electron\"",
@@ -50,6 +52,7 @@
     "test:updates-ui": "electron tests/updateProgress.electron.ts"
   },
   "build": {
+    "beforePack": "build/phone-passkey.cjs",
     "appId": "com.fatalmistake02.mira",
     "productName": "Mira",
     "icon": "assets/mira_icon.png",
@@ -195,6 +198,15 @@
       "include": "build/installer.nsh"
     },
     "mac": {
+      "extendInfo": {
+        "NSBluetoothAlwaysUsageDescription": "Mira uses Bluetooth to check that your phone is nearby when you use a passkey."
+      },
+      "extraResources": [
+        {
+          "from": "native/phone-passkey/target/${arch}/mira-phone-passkey",
+          "to": "mira-phone-passkey"
+        }
+      ],
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "icon": "assets/app_icons/app_icons.icns",
       "fileAssociations": [
@@ -629,14 +641,17 @@
     }
   },
   "dependencies": {
+    "cbor": "^11.0.1",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-react": "^7.37.5",
     "lucide-react": "^0.564.0",
     "monaco-editor": "^0.57.0",
     "prettier": "^3.8.1",
+    "qrcode.react": "^4.2.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-markdown": "^10.1.0",
+    "tldts": "^7.6.10",
     "uuid": "^13.0.0"
   },
   "devDependencies": {

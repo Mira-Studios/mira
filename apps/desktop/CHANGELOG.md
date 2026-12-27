@@ -5,6 +5,7 @@
 ### Fixed
 
 - Fix false unsaved changes warning
+- Passkeys on macOS
 
 ## v1.3.1 - 2026-11-22
 

@@ -140,3 +140,12 @@
   border-color: var(--navButtonBorderHover);
   color: var(--navButtonTextHover);
 }
+
+.phone-passkey-qr {
+  display: block;
+  margin: 16px auto 0;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  shape-rendering: crispEdges;
+}

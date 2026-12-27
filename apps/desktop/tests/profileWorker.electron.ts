@@ -110,6 +110,17 @@ async function run() {
         .sort((a, b) => a.id - b.id);
       const win = windows[command.index ?? 0];
       let result: unknown;
+      if (command.action === 'virtual-authenticator') {
+        const guest = webContents.fromId(command.webContentsId!);
+        if (!guest || new URL(guest.getURL()).hostname !== 'localhost') throw new Error('Expected local test page');
+        win.focus();
+        guest.debugger.attach();
+        await guest.debugger.sendCommand('WebAuthn.enable');
+        await guest.debugger.sendCommand('WebAuthn.addVirtualAuthenticator', {
+          options: { protocol: 'ctap2', transport: 'usb', hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+        });
+        result = true;
+      }
       if (command.action === 'permission-request') {
         const guest = webContents.fromId(command.webContentsId!);
         const handler = guest && permissionHandlers.get(guest.session);
