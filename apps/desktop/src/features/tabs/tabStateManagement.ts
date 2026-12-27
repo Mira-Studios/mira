@@ -4,8 +4,7 @@ import type { FrozenTabState } from './types';
  * Webview interface for tab state management.
  */
 interface WebviewElement {
-  executeJavaScript?: (code: string) => Promise<any>;
-  [key: string]: any;
+  executeJavaScript?: (code: string) => Promise<unknown>;
 }
 
 /**
@@ -33,6 +32,7 @@ export async function captureTabState(webview: WebviewElement | null): Promise<F
         
         inputs.forEach((element) => {
           if (!element.id && !element.name) return;
+          if (element.type === 'password' || element.type === 'file' || element.type === 'hidden') return;
           
           const data = {
             id: element.id || '',
@@ -94,11 +94,11 @@ export async function captureTabState(webview: WebviewElement | null): Promise<F
     `).catch(() => undefined) || undefined;
     
     return {
-      scrollX: scroll.scrollX,
-      scrollY: scroll.scrollY,
-      formData,
-      textSelections,
-      focusedElementId,
+      scrollX: typeof scroll === 'object' && 'scrollX' in scroll && typeof scroll.scrollX === 'number' ? scroll.scrollX : 0,
+      scrollY: typeof scroll === 'object' && 'scrollY' in scroll && typeof scroll.scrollY === 'number' ? scroll.scrollY : 0,
+      formData: Array.isArray(formData) ? formData : [],
+      textSelections: Array.isArray(textSelections) ? textSelections : [],
+      focusedElementId: typeof focusedElementId === 'string' ? focusedElementId : undefined,
       timestamp: now,
     };
   } catch (error) {
@@ -129,10 +129,10 @@ export function restoreTabState(webview: WebviewElement | null, state: FrozenTab
             let element = null;
             
             if (data.id) {
-              element = document.querySelector('#' + data.id);
+              element = document.getElementById(data.id);
             }
             if (!element && data.name) {
-              element = document.querySelector('[name="' + data.name + '"]');
+              element = document.getElementsByName(data.name)[0];
             }
             
             if (!element) return;
@@ -157,7 +157,7 @@ export function restoreTabState(webview: WebviewElement | null, state: FrozenTab
     if (state.focusedElementId) {
       webview.executeJavaScript?.(`
         (function() {
-          const element = document.querySelector('#${state.focusedElementId}');
+          const element = document.getElementById(${JSON.stringify(state.focusedElementId)});
           if (element && typeof element.focus === 'function') {
             element.focus();
           }
@@ -173,43 +173,7 @@ export function restoreTabState(webview: WebviewElement | null, state: FrozenTab
 }
 
 /**
- * Injects JavaScript to suspend execution in a webview.
- */
-export function suspendJavaScript(webview: WebviewElement | null): void {
-  if (!webview) return;
-  
-  try {
-    // This would be implemented via Electron's webview API
-    // For now, we'll use a placeholder that injects a script to pause execution
-    webview.executeJavaScript?.(`
-      // Placeholder for JavaScript suspension
-      console.log('JavaScript suspension requested');
-    `).catch(() => undefined);
-  } catch (error) {
-    console.warn('Failed to suspend JavaScript:', error);
-  }
-}
-
-/**
- * Injects JavaScript to resume execution in a webview.
- */
-export function resumeJavaScript(webview: WebviewElement | null): void {
-  if (!webview) return;
-  
-  try {
-    // This would be implemented via Electron's webview API
-    // For now, we'll use a placeholder that injects a script to resume execution
-    webview.executeJavaScript?.(`
-      // Placeholder for JavaScript resumption
-      console.log('JavaScript resumption requested');
-    `).catch(() => undefined);
-  } catch (error) {
-    console.warn('Failed to resume JavaScript:', error);
-  }
-}
-
-/**
- * Pauses CSS animations and transitions.
+ * Pause CSS animations while Chromium throttles background timers.
  */
 export function pauseAnimations(webview: WebviewElement | null): void {
   if (!webview) return;
@@ -228,7 +192,6 @@ export function pauseAnimations(webview: WebviewElement | null): void {
         style.textContent = \`
           *, *::before, *::after {
             animation-play-state: paused !important;
-            transition-play-state: paused !important;
           }
         \`;
         style.setAttribute('data-mira-freeze-animations', 'true');
@@ -257,43 +220,5 @@ export function resumeAnimations(webview: WebviewElement | null): void {
     `).catch(() => undefined);
   } catch (error) {
     console.warn('Failed to resume animations:', error);
-  }
-}
-
-/**
- * Throttles timers (setTimeout/setInterval) in a webview.
- */
-export function throttleTimers(webview: WebviewElement | null): void {
-  if (!webview) return;
-  
-  try {
-    webview.executeJavaScript?.(`
-      (function() {
-        // Placeholder for timer throttling
-        // In a real implementation, this would override setTimeout and setInterval
-        console.log('Timer throttling requested');
-      })()
-    `).catch(() => undefined);
-  } catch (error) {
-    console.warn('Failed to throttle timers:', error);
-  }
-}
-
-/**
- * Restores normal timer behavior in a webview.
- */
-export function restoreTimers(webview: WebviewElement | null): void {
-  if (!webview) return;
-  
-  try {
-    webview.executeJavaScript?.(`
-      (function() {
-        // Placeholder for timer restoration
-        // In a real implementation, this would restore original timer functions
-        console.log('Timer restoration requested');
-      })()
-    `).catch(() => undefined);
-  } catch (error) {
-    console.warn('Failed to restore timers:', error);
   }
 }

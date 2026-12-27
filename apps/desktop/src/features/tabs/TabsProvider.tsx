@@ -23,12 +23,8 @@ import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } fro
 import {
   captureTabState,
   restoreTabState,
-  suspendJavaScript,
-  resumeJavaScript,
   pauseAnimations,
   resumeAnimations,
-  throttleTimers,
-  restoreTimers,
 } from './tabStateManagement';
 import { isLikelyAuthUrl } from './popupFlows';
 import { isEditorUrl, checkEditor, saveEditor, findInEditor } from '../editor/editorLifecycle';
@@ -2419,9 +2415,6 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
               const webview = webviewMap.current[tab.id];
               if (webview && tab.frozenState) {
                 restoreTabState(webview, tab.frozenState);
-                resumeJavaScript(webview);
-                resumeAnimations(webview);
-                restoreTimers(webview);
               }
               return { ...tab, isSleeping: false, lastActiveAt: now, frozenState: undefined };
             }
@@ -2435,17 +2428,12 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
             // Capture tab state before freezing (async operation)
             const webview = webviewMap.current[tab.id];
             if (webview) {
-              // Apply freeze effects immediately
-              suspendJavaScript(webview);
-              pauseAnimations(webview);
-              throttleTimers(webview);
-
               // Capture state asynchronously
               captureTabState(webview).then((frozenState) => {
                 if (frozenState) {
                   setTabs((currentTabs) =>
                     currentTabs.map((t) =>
-                      t.id === tab.id ? { ...t, frozenState } : t
+                      t.id === tab.id && t.isSleeping && t.url === tab.url ? { ...t, frozenState } : t
                     )
                   );
                 }
@@ -2497,29 +2485,22 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     };
   }, [tabs, activeId, tabSleepAfterMs, dockedDevToolsIds, pipSourceTabId, pendingTabPrompts, getWebContentsIdForTab]);
 
-  // Cleanup effect for component unmount
+  // Capturing a sleeping tab updates the tabs array. Only resume animations
+  // when the view actually wakes, rather than on each state update.
+  const pausedViews = useRef(new Set<WebviewElement>());
   useEffect(() => {
-    const currentWebviewMap = webviewMap.current;
-    return () => {
-      // Clean up all frozen states and restore any sleeping tabs
-      tabs.forEach((tab) => {
-        if (tab.isSleeping) {
-          const webview = currentWebviewMap[tab.id];
-          if (webview) {
-            resumeJavaScript(webview);
-            resumeAnimations(webview);
-            restoreTimers(webview);
-          }
-        }
-      });
-
-      // Clear sleep timer
-      if (tabSleepTimerRef.current !== null) {
-        window.clearTimeout(tabSleepTimerRef.current);
-        tabSleepTimerRef.current = null;
-      }
-    };
-  }, [tabs]);
+    const sleeping = new Set<WebviewElement>();
+    for (const tab of tabs) {
+      const view = webviewMap.current[tab.id];
+      if (!view || !tab.isSleeping || tab.id === activeId) continue;
+      sleeping.add(view);
+      if (!pausedViews.current.has(view)) pauseAnimations(view);
+    }
+    for (const view of pausedViews.current) {
+      if (!sleeping.has(view)) resumeAnimations(view);
+    }
+    pausedViews.current = sleeping;
+  }, [tabs, activeId]);
 
   useEffect(() => {
     if (!hydratedRef.current || !isBootstrapReady) return;
