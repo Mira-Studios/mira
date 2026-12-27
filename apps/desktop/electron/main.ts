@@ -5945,6 +5945,15 @@ function createWindow(
     workspaceByWindow.delete(win.id);
     if (privatePartition) return;
 
+    // On macOS, closing a window is separate from quitting the app. Keep only
+    // the last window for Dock reactivation, without leaving its old ID live.
+    if (isMacOS && !isQuitting) {
+      if (noWindowsRemaining) pendingRestoreSession = collectPersistedSessionSnapshot();
+      windowSessionCache.delete(win.id);
+      scheduleSessionPersist();
+      return;
+    }
+
     // Do not remove this snapshot immediately. Users may be closing windows
     // in quick succession to quit the app, and we need all windows restorable.
     // If the app keeps running, remove the closed window shortly after.

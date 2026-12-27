@@ -168,6 +168,7 @@ async function run() {
         win.hide();
         result = true;
       }
+      if (command.action === 'window-close') win.close();
       if (command.action === 'window-show') {
         if (win.isMinimized()) win.restore();
         win.show();

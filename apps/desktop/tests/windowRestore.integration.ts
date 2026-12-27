@@ -76,9 +76,10 @@ async function command<T = unknown>(
   return result.result;
 }
 const evaluate = <T = unknown>(code: string, index = 0) => command<T>('eval', { code, index });
-const settings = (values: Record<string, unknown>) =>
+const settings = (values: Record<string, unknown>, index = 0) =>
   evaluate(
     `localStorage.setItem('mira.settings.browser.v1', JSON.stringify({...JSON.parse(localStorage.getItem('mira.settings.browser.v1') || '{}'), ...${JSON.stringify(values)}})); window.dispatchEvent(new Event('mira:settings-changed')); true`,
+    index,
   );
 const invoke = (channel: string, ...args: unknown[]) =>
   evaluate(
@@ -256,6 +257,26 @@ try {
     await evaluate(`window.electron.workspaceId ?? null`, 1),
   ];
   assert.equal(mergedIdentities.filter((value) => value === workspace.id).length, 1);
+  if (process.platform === 'darwin') {
+    // Close two windows individually, then quit before the old two-second cleanup.
+    const normal = mergedIdentities.indexOf(null);
+    await settings({ startupRestoreBehavior: 'windows' }, normal);
+    await evaluate("window.electron.ipcRenderer.invoke('window-new')", normal);
+    await until(async () => (await count()) === 3 && saved().windows.length === 3,
+      'All three windows saved before closing');
+    await command('window-close', { index: 2 });
+    await until(async () => await count() === 2, 'New window closed');
+    await command('window-close', { index: mergedIdentities.indexOf(workspace.id) });
+    await until(async () => await count() === 1, 'Only the normal window remains');
+    await restart();
+    assert.equal(saved().windows.length, 1, 'Quit must exclude previously closed windows');
+    await until(async () => (await count()) === 1, 'Remaining window opens');
+    await until(
+      async () => await evaluate<boolean>("!!document.querySelector('webview')"),
+      'Remaining tabs restore',
+    );
+    assert.equal(await count(), 1, 'Only the last open window returns');
+  }
   console.log(
     `PASS: all normal windows (including blank windows) and workspace windows restore across real app restarts.\nArtifacts: ${root}`,
   );
