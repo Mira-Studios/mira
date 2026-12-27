@@ -5,6 +5,11 @@
 ### Fixed
 
 - macOS restore
+- Profile switching on macOS
+- Session restore when opening links from other apps
+- Updates on quit
+- Quitting while offline
+- Sleeping tab animations
 
 ## v1.3.2 - 2026-12-27
 
