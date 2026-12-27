@@ -236,8 +236,16 @@ export function setupProfiles(
     const source = trusted(event.sender);
     if (target === id) createWindow();
     else await launchProfile(context, target, ['--new-window']);
-    if (new URL(source.webContents.getURL()).searchParams.get('profilePicker') === '1')
+    if (new URL(source.webContents.getURL()).searchParams.get('profilePicker') === '1') {
+      // The picker owns the original profile lock. On macOS closing the last
+      // window normally leaves that process running, blocking profile updates.
+      if (process.platform === 'darwin' && target !== id) {
+        source.once('closed', () => {
+          if (BrowserWindow.getAllWindows().length === 0) app.quit();
+        });
+      }
       source.close();
+    }
     return true;
   });
   ipcMain.handle('profiles-create', (event, name: unknown) => {
