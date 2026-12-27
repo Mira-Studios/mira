@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readEditorImports } from '../electron/editorImports.ts';
 
 test('loads relative imports, JS-to-TS paths, package declarations and unsaved dependency drafts without cycles', async () => {
-  const directory = await fs.mkdtemp(path.resolve('.tmp/editor-imports-'));
+  const directory = await fs.mkdtemp(path.join(tmpdir(), 'editor-imports-'));
   try {
     const entry = path.join(directory, 'main.ts');
     const text = `import { answer } from './dependency.js'; import type { Value } from 'example'; import('./folder');`;

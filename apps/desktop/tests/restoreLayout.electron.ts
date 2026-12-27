@@ -58,6 +58,7 @@ ipcMain.handle('restore-layout-test-call', async (_event, channel: string) => {
     case 'window-consume-initial-url':
       return '';
     case 'incoming-urls-consume':
+    case 'workspaces-list':
     case 'recently-closed-get':
     case 'device-connections-state':
       return [];

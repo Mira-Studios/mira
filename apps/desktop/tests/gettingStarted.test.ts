@@ -80,7 +80,7 @@ test('merging sources deduplicates URLs across existing folders and imported pro
 });
 test('profile pictures use bounded local cache files', async () => {
   const directory = await fs.mkdtemp(path.join(base, 'import-avatar-'));
-  const png = await fs.readFile(path.resolve('apps/desktop/src/assets/browsers/chrome.png'));
+  const png = await fs.readFile(new URL('../src/assets/browsers/chrome.png', import.meta.url));
   await fs.writeFile(path.join(directory, 'Google Profile Picture.png'), png);
   const source = { directory, firefox: false, browser: 'Chrome', name: 'Personal', bookmarks: true, history: true };
   assert.deepEqual(await readProfileAvatar(source), png);

@@ -9,16 +9,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 const tempRoot = fileURLToPath(new URL('../../../.tmp/', import.meta.url));
 mkdirSync(tempRoot, { recursive: true });
 const profile = mkdtempSync(path.join(tempRoot, 'tab-drag-'));
-app.setPath('userData', profile);
-app.setPath('sessionData', profile);
-const originalSetPath = app.setPath.bind(app);
-app.setPath = (name, value) => originalSetPath(name, name === 'userData' || name === 'sessionData' ? profile : value);
+process.env.MIRA_TEST_USER_DATA_DIR = profile;
 app.disableHardwareAcceleration();
 app.setAsDefaultProtocolClient = () => false;
 app.setUserTasks = () => false;
 app.requestSingleInstanceLock = () => true;
 const originalHandle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, listener) => originalHandle(channel, async (...args) => {
+  if (channel === 'getting-started-claim') return false;
   try { return await listener(...args); }
   catch (error) { console.error('IPC failed', channel, error); throw error; }
 });

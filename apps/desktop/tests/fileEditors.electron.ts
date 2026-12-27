@@ -26,7 +26,7 @@ ipcMain.handle('editor-test-call', (_event, channel: string, payload: unknown) =
   if (channel === 'session-take-window-restore') return { tabs: [tab, { ...tab, id: 'blank', url: 'mira://NewTab', title: 'New Tab', history: ['mira://NewTab'] }], activeId: 'blank', savedAt: Date.now() };
   if (channel === 'history-add') { visits.push(payload as typeof visits[number]); return true; }
   if (channel === 'history-list') return visits;
-  if (['recently-closed-get', 'incoming-urls-consume', 'device-connections-state', 'open-tabs-list'].includes(channel)) return [];
+  if (['workspaces-list', 'recently-closed-get', 'incoming-urls-consume', 'device-connections-state', 'open-tabs-list'].includes(channel)) return [];
   if (channel === 'window-consume-initial-url') return '';
   return null;
 });

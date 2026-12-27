@@ -101,6 +101,8 @@ const geometry = () => evaluate<{ viewport: { left: number; top: number }; paddi
 try {
   await until(() => fs.existsSync(path.join(root, 'default-ready.json')), 'Electron ready');
   await until(async () => { try { return await evaluate<boolean>(`!!document.querySelector('[data-tab-id]')`); } catch { return false; } }, 'Renderer ready');
+  // Ensure the fixture overflows even when the host has an ultrawide display.
+  await command('window-bounds', { bounds: { x: 50, y: 50, width: 1200, height: 850 } });
   await settings({ tabStripPosition: 'top', sidebarEnabled: false, animationsEnabled: false, nativeTextFieldContextMenu: false });
   const curveGeometry = () => evaluate(`(()=>{const strip=document.querySelector('.tab-strip-scroll');const tab=strip.querySelector('.theme-tab-selected');const curve=tab?.querySelector('.tab-connection-curve');return {scrollTop:strip.scrollTop,strip:strip.getBoundingClientRect().toJSON(),tab:tab?.getBoundingClientRect().toJSON(),curve:curve?.getBoundingClientRect().toJSON()}})()`);
   const beforePin = await curveGeometry() as { tab: { left: number; height: number }; curve: { top: number; bottom: number } };

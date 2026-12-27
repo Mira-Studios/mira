@@ -67,6 +67,7 @@ ipcMain.handle('git-test-call', (_event, channel: string) => {
   if (
     [
       'history-list',
+      'workspaces-list',
       'recently-closed-get',
       'incoming-urls-consume',
       'device-connections-state',
