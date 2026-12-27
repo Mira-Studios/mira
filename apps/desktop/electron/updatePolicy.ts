@@ -1,3 +1,5 @@
+export const UPDATE_REPOSITORY = 'Mira-Studios/mira';
+
 export type InstallFormat = 'nsis' | 'mac-zip' | 'appimage' | 'deb' | 'rpm';
 export type ReleaseAsset = { name?: string; browser_download_url?: string };
 
@@ -22,7 +24,8 @@ export function selectUpdateAsset<T extends ReleaseAsset>(
 export function validateUpdateDownload(downloadUrl: string, assetName: string): void {
   const url = new URL(downloadUrl);
   if (url.origin !== 'https://github.com'
-    || !url.pathname.startsWith('/FatalMistake02/mira/releases/download/')
+    || url.username || url.password
+    || !url.pathname.startsWith(`/${UPDATE_REPOSITORY}/releases/download/`)
     || !assetName || assetName === '.' || assetName === '..' || /[/\\]/.test(assetName)
     || [...assetName].some(character => character.charCodeAt(0) < 32)
     || decodeURIComponent(url.pathname.split('/').at(-1) ?? '') !== assetName) {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Offline setup with an install location picker for Windows, macOS ZIPs, and Linux AppImages.
+- Progress window while Mira downloads and installs updates.
+
 ### Fixed
 
 - Fix false unsaved changes warning

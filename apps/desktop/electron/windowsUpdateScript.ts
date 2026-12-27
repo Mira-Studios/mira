@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 const psQuote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
 // WPF runs outside Mira, so Windows can replace the installed executable while
@@ -7,24 +8,24 @@ export function windowsUpdateScript(installer: string, executable: string, profi
   return `
 Add-Type -AssemblyName PresentationFramework
 $ErrorActionPreference = 'Stop'
-$window = New-Object Windows.Window
+$view = @'
+${readFileSync(new URL('./setup.xaml', import.meta.url), 'utf8')}
+'@
+$window = [Windows.Markup.XamlReader]::Parse($view)
 $window.Title = 'Updating Mira'
-$window.Width = 460; $window.Height = 240; $window.ResizeMode = 'NoResize'
-$window.WindowStartupLocation = 'CenterScreen'
-$window.Background = '#18181b'; $window.Foreground = '#fafafa'
-$panel = New-Object Windows.Controls.StackPanel
-$panel.Margin = '32'
-$title = New-Object Windows.Controls.TextBlock
-$title.Text = 'Updating Mira'; $title.FontSize = 24
-$panel.Children.Add($title) | Out-Null
-$status = New-Object Windows.Controls.TextBlock
-$status.Text = 'Installing update. Mira will reopen automatically.'
-$status.TextWrapping = 'Wrap'; $status.Margin = '0,20,0,20'
-$panel.Children.Add($status) | Out-Null
-$bar = New-Object Windows.Controls.ProgressBar
-$bar.Height = 6; $bar.IsIndeterminate = $true
-$panel.Children.Add($bar) | Out-Null
-$window.Content = $panel
+$window.FindName('Version').Text = 'Updating'
+foreach ($name in 'Install','Options','Advanced','Close') { $window.FindName($name).Visibility = 'Collapsed' }
+$window.FindName('Working').Visibility = 'Visible'
+$window.FindName('Header').Add_MouseLeftButtonDown({ $window.DragMove() })
+$window.FindName('Close').Add_Click({ $window.Close() })
+Add-Type -AssemblyName System.Drawing
+$icon = [Drawing.Icon]::ExtractAssociatedIcon(${psQuote(executable)})
+$window.FindName('Logo').Source = [Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($icon.Handle, [Windows.Int32Rect]::Empty, [Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+$icon.Dispose()
+$status = $window.FindName('Status')
+$status.Text = 'Closing Mira…'
+$window.FindName('Hint').Text = 'Mira will reopen automatically when the update finishes.'
+$bar = $window.FindName('Bar')
 $script:finished = $false
 $window.Add_Closing({ param($sender, $event) if (!$script:finished) { $event.Cancel = $true } })
 $script:installer = $null
@@ -38,6 +39,7 @@ $timer.Add_Tick({
         if ((Get-Date) -gt $script:deadline) { throw 'Mira could not close. Close Mira and try again.' }
         return
       }
+      $status.Text = 'Installing update…'
       $script:installer = Start-Process -FilePath ${psQuote(installer)} -ArgumentList '/S', '--updated' -PassThru
       return
     }
@@ -47,6 +49,9 @@ $timer.Add_Tick({
     $script:finished = $true; $timer.Stop(); $window.Close()
   } catch {
     $script:finished = $true; $timer.Stop(); $bar.IsIndeterminate = $false
+    $bar.Visibility = 'Collapsed'
+    $window.FindName('Close').Visibility = 'Visible'
+    $window.FindName('Hint').Text = 'Close this window and try again.'
     $status.Text = $_.Exception.Message
   }
 })

@@ -1,0 +1,57 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Mira setup" Width="460" SizeToContent="Height"
+ WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+ FontFamily="Segoe UI" FontSize="14" Foreground="#F3F3F5">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="#F3F3F5"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Padding" Value="14,8"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".86"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".68"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+ </Window.Resources>
+ <Border Name="Frame" Background="#1B1B1F" BorderBrush="#404045" BorderThickness="1" CornerRadius="18">
+  <StackPanel Margin="27,23,27,26">
+   <Grid Name="Header">
+    <StackPanel Orientation="Horizontal">
+     <Image Name="Logo" Width="32" Height="32"/>
+     <TextBlock Text="Mira" FontWeight="SemiBold" FontSize="22" Margin="11,0,0,0"/>
+     <TextBlock Name="Version" Foreground="#A7A7B1" Margin="10,9,0,0" FontSize="12"/>
+    </StackPanel>
+    <Button Name="Close" HorizontalAlignment="Right" ToolTip="Close" FontFamily="Segoe MDL2 Assets" FontSize="13" Padding="9" Content="&#xE8BB;"/>
+   </Grid>
+   <StackPanel Name="Options" Margin="0,28,0,0">
+    <DockPanel Margin="0,0,0,8">
+      <Button DockPanel.Dock="Right" Name="Change" Padding="6,2" Foreground="#FF7890" Content="Change" FontSize="13"/>
+      <TextBlock Text="Install location" VerticalAlignment="Center" Foreground="#B6B6BF" FontSize="13"/>
+    </DockPanel>
+    <Border Background="#26262B" CornerRadius="9" Padding="12,10">
+     <DockPanel>
+      <Path Data="M1 4 Q1 2 3 2 L7 2 L9 5 L16 5 Q18 5 18 7 L18 14 Q18 16 16 16 L3 16 Q1 16 1 14 Z" Stroke="#B6B6BF" StrokeThickness="1.3" StrokeLineJoin="Round" Margin="0,0,10,0" VerticalAlignment="Center"/>
+      <TextBlock Name="Location" TextTrimming="CharacterEllipsis" FontSize="13"/>
+     </DockPanel>
+    </Border>
+   </StackPanel>
+   <StackPanel Name="Working" Visibility="Collapsed" Margin="0,26,0,0">
+    <TextBlock Name="Status" TextWrapping="Wrap" Margin="0,0,0,14"/>
+    <ProgressBar Name="Bar" Height="6" Foreground="#FF5266" Background="#343439" BorderThickness="0" IsIndeterminate="True"/>
+    <TextBlock Name="Hint" Margin="0,20,0,0" FontSize="13" Foreground="#B6B6BF" TextWrapping="Wrap"/>
+   </StackPanel>
+   <TextBlock Name="Error" TextWrapping="Wrap" Foreground="#FFA7B5" Visibility="Collapsed" Margin="0,16,0,0"/>
+   <Button Name="Install" Background="#FF5266" Foreground="#19191D" FontWeight="SemiBold" Margin="0,26,0,0" Padding="12,10" Content="Install Mira" IsDefault="True"/>
+   <Button Name="Advanced" FontSize="12" Foreground="#B6B6BF" Margin="0,8,0,0" Content="Advanced setup"/>
+  </StackPanel>
+ </Border>
+</Window>
+

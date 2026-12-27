@@ -1,6 +1,7 @@
+import { createUpdateProgressWindow } from './setupWindow.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { windowsUpdateScript } from './windowsUpdateScript.ts';
-import { app, BrowserWindow } from 'electron';
+import { app } from 'electron';
 import { promises as fs } from 'node:fs';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -8,7 +9,7 @@ import path from 'node:path';
 import { detectUpdateFormat, selectUpdateAsset, validateUpdateDownload, type InstallFormat } from './updatePolicy.ts';
 
 const run = promisify(execFile);
-export { selectUpdateAsset };
+export { createUpdateProgressWindow, selectUpdateAsset };
 
 export function installedUpdateFormat(): InstallFormat | null {
   // Test package ownership rather than guessing from the distro or installed tools.
@@ -18,34 +19,6 @@ export function installedUpdateFormat(): InstallFormat | null {
       return true;
     } catch { return false; }
   });
-}
-
-export function createUpdateProgressWindow() {
-  const win = new BrowserWindow({
-    width: 460, height: 260, resizable: false, maximizable: false,
-    minimizable: true, title: 'Updating Mira', autoHideMenuBar: true,
-    backgroundColor: '#18181b', webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
-  });
-  let busy = true;
-  win.on('close', event => { if (busy) event.preventDefault(); });
-  const ready = win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Updating Mira</title><style>body{margin:36px;background:#18181b;color:#fafafa;font:14px system-ui}h1{font-size:23px}p{color:#b4b4bd;line-height:1.6}progress{width:100%;accent-color:#a78bfa}</style><h1>Updating Mira</h1><p id="status" role="status" aria-live="polite">Preparing your update…</p><progress aria-label="Update progress"></progress><p id="hint">Mira will reopen automatically when the update finishes.</p>`)}`);
-  return {
-    win,
-    async status(message: string, percent?: number) {
-      await ready;
-      if (win.isDestroyed()) return;
-      win.setProgressBar(percent === undefined ? 2 : percent / 100);
-      await win.webContents.executeJavaScript(`document.getElementById('status').textContent=${JSON.stringify(message)};${percent === undefined ? "document.querySelector('progress').removeAttribute('value')" : `document.querySelector('progress').max=100;document.querySelector('progress').value=${percent}`}`);
-    },
-    async done() {
-      busy = false;
-      if (!win.isDestroyed()) {
-        win.setProgressBar(-1);
-        await win.webContents.executeJavaScript("document.getElementById('hint').textContent='Close this window and try again.'");
-      }
-    },
-    close() { busy = false; if (!win.isDestroyed()) win.destroy(); },
-  };
 }
 
 export async function downloadUpdate(downloadUrl: string, assetName: string, directory: string,
@@ -75,6 +48,26 @@ export async function downloadUpdate(downloadUrl: string, assetName: string, dir
   }
 }
 
+// Apple's Developer ID Application certificate chain, pinned to Mira's team
+// and signing identifier. Certificate renewal within the team remains valid.
+const macUpdateRequirement = [
+  'anchor apple generic',
+  'identifier "com.fatalmistake02.mira"',
+  'certificate 1[field.1.2.840.113635.100.6.2.6] exists',
+  'certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
+  'certificate leaf[subject.OU] = "D8B8F52C2C"',
+].join(' and ');
+
+export async function verifyMacUpdate(bundle: string): Promise<void> {
+  try {
+    await run('/usr/bin/codesign', [
+      '--verify', '--deep', '--strict', '--all-architectures',
+      '--test-requirement', '=' + macUpdateRequirement, bundle,
+    ]);
+  } catch (cause) {
+    throw new Error('Mira could not verify the update signature. Your installed app is unchanged.', { cause });
+  }
+}
 
 let updating = false;
 export function updateInProgress() { return updating; }
@@ -103,8 +96,9 @@ export async function installUpdate(options: {
       lastProgress = Date.now();
       void ui.status(total ? `Downloading update… ${Math.floor(received / total * 100)}%` : `Downloading update… ${Math.floor(received / 1048576)} MB`, total ? received / total * 100 : undefined).catch(() => {});
     });
+    await ui.status('Preparing to close Mira…');
     await options.beforeInstall();
-    await ui.status('Installing update… You may be asked for administrator permission.');
+    await ui.status('Installing update…');
     const profileArg = `--mira-profile=${options.profileId}`;
     if (format === 'nsis') {
       const script = path.join(directory, 'update.ps1');
@@ -125,15 +119,10 @@ export async function installUpdate(options: {
       child.unref();
       keepFiles = true;
     } else if (format === 'deb' || format === 'rpm') {
+      await ui.status('Approve the installation if prompted by your system.');
       await run('pkexec', format === 'deb' ? ['dpkg', '-i', downloaded] : ['rpm', '-U', downloaded]);
     } else if (format === 'appimage') {
-      const target = process.env.APPIMAGE!;
-      const staged = `${target}.update-${process.pid}`;
-      try {
-        await fs.copyFile(downloaded, staged);
-        await fs.chmod(staged, 0o755);
-        await fs.rename(staged, target);
-      } finally { await fs.rm(staged, { force: true }); }
+      await installImage(downloaded, process.env.APPIMAGE!);
     } else if (format === 'mac-zip') {
       const bundle = process.execPath.slice(0, process.execPath.lastIndexOf('.app/Contents/') + 4);
       if (!bundle.endsWith('.app') || bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/'))
@@ -143,21 +132,14 @@ export async function installUpdate(options: {
       const bundles = (await fs.readdir(unpacked)).filter(name => name.endsWith('.app'));
       if (bundles.length !== 1) throw new Error('The update archive must contain exactly one application.');
       const source = path.join(unpacked, bundles[0]);
+      if (!(await fs.lstat(source)).isDirectory()) throw new Error('Invalid application bundle.');
       const currentId = (await run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(bundle, 'Contents/Info.plist')])).stdout.trim();
       const updateId = (await run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(source, 'Contents/Info.plist')])).stdout.trim();
       if (!currentId || currentId !== updateId) throw new Error('The archive does not contain a Mira application.');
       await fs.access(path.join(source, 'Contents/MacOS', path.basename(process.execPath)));
-      const staged = `${bundle}.update-${process.pid}`;
-      const backup = `${bundle}.previous-${process.pid}`;
-      try {
-        await run('/usr/bin/ditto', [source, staged]);
-        await fs.rename(bundle, backup);
-        try { await fs.rename(staged, bundle); }
-        catch (error) { await fs.rename(backup, bundle); throw error; }
-        await fs.rm(backup, { recursive: true, force: true });
-      } finally { await fs.rm(staged, { recursive: true, force: true }); }
+      await installBundle(source, bundle, true, ui);
     }
-    await ui.status('Update installed. Reopening Mira…');
+    if (format !== 'nsis') await ui.status('Update installed. Reopening Mira…', 100);
     if (format !== 'nsis') app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [profileArg] });
     ui.close();
     await options.quit();
@@ -169,4 +151,41 @@ export async function installUpdate(options: {
     updating = false;
     if (!keepFiles) await fs.rm(directory, { recursive: true, force: true });
   }
+}
+
+export async function installImage(source: string, target: string) {
+  const staging = await fs.mkdtemp(`${target}.update-`);
+  const staged = path.join(staging, 'Mira.AppImage');
+  try {
+    await fs.copyFile(source, staged);
+    await fs.chmod(staged, 0o755);
+    await fs.rename(staged, target);
+  } finally { await fs.rm(staging, { recursive: true, force: true }); }
+}
+
+export async function installBundle(source: string, bundle: string, replace: boolean,
+  ui: Pick<ReturnType<typeof createUpdateProgressWindow>, 'status'>) {
+  // Stage on the installation volume so both renames stay on one filesystem.
+  const staging = await fs.mkdtemp(`${bundle}.update-`);
+  const staged = path.join(staging, 'Mira.app');
+  const backup = path.join(staging, 'previous.app');
+  let keepBackup = false;
+  try {
+    await run('/usr/bin/ditto', [source, staged]);
+    await ui.status('Verifying Mira’s signature…');
+    await verifyMacUpdate(staged);
+    if (!replace) {
+      await fs.rename(staged, bundle);
+      return;
+    }
+    await fs.rename(bundle, backup);
+    keepBackup = true;
+    try { await fs.rename(staged, bundle); }
+    catch (error) {
+      await fs.rename(backup, bundle);
+      keepBackup = false;
+      throw error;
+    }
+    keepBackup = false;
+  } finally { if (!keepBackup) await fs.rm(staging, { recursive: true, force: true }); }
 }

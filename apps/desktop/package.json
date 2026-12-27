@@ -6,7 +6,7 @@
   "private": true,
   "version": "1.3.1",
   "type": "module",
-  "main": "electron/main.ts",
+  "main": "electron/start.ts",
   "homepage": "https://mira.fatalmistake02.com",
   "repository": "https://github.com/FatalMistake02/mira",
   "scripts": {
@@ -52,6 +52,7 @@
     "test:updates-ui": "electron tests/updateProgress.electron.ts"
   },
   "build": {
+    "afterAllArtifactBuild": "build/setup.cjs",
     "beforePack": "build/phone-passkey.cjs",
     "appId": "com.fatalmistake02.mira",
     "productName": "Mira",
@@ -62,6 +63,7 @@
     },
     "files": [
       "dist/**/*",
+      "assets/mira_icon.png",
       "electron/**/*",
       "!electron/**/*.test.ts",
       "!electron/**/*.smoke.ts",
@@ -80,6 +82,7 @@
       }
     ],
     "win": {
+      "publish": null,
       "artifactName": "${productName}-${version}-win-${arch}.${ext}",
       "icon": "assets/app_icons/app_icons.ico",
       "fileAssociations": [
@@ -198,6 +201,7 @@
       "include": "build/installer.nsh"
     },
     "mac": {
+      "publish": null,
       "extendInfo": {
         "NSBluetoothAlwaysUsageDescription": "Mira uses Bluetooth to check that your phone is nearby when you use a passkey."
       },
@@ -316,6 +320,9 @@
         "zip"
       ],
       "category": "public.app-category.utilities"
+    },
+    "appImage": {
+      "artifactName": "${productName}-${version}-linux-${arch}-setup.${ext}"
     },
     "linux": {
       "artifactName": "${productName}-${version}-linux-${arch}.${ext}",

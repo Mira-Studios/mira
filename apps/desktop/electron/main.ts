@@ -1,3 +1,5 @@
+import { setupWindows } from './setupWindow.ts';
+import { UPDATE_REPOSITORY } from './updatePolicy.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
 import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
@@ -395,7 +397,7 @@ let configuredAutoUpdateMode: AutoUpdateMode = 'off';
 let configuredAutoUpdateIncludePrerelease = false;
 let onboardingCompleted = false;
 let appStateWrite = Promise.resolve();
-const GITHUB_RELEASES_API_URL = 'https://api.github.com/repos/FatalMistake02/mira/releases?per_page=40';
+const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases?per_page=40`;
 const isPortableBuild = process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
 const AD_BLOCK_CACHE_FILE = 'adblock-hosts-v1.txt';
 const AD_BLOCK_FETCH_TIMEOUT_MS = 15000;
@@ -2282,14 +2284,14 @@ async function runInstallerUpdate(downloadUrl: string, assetName: string): Promi
         throw new Error('Close Mira windows in other profiles before installing this update.');
       }
       for (const win of BrowserWindow.getAllWindows()) {
-        if (win.isDestroyed() || win.webContents.getURL().startsWith('data:')) continue;
+        if (win.isDestroyed() || setupWindows.has(win) || win.webContents.getURL().startsWith('data:')) continue;
         if (!await confirmWindowClose(win, false)) throw new Error('Update cancelled. Your pages are still open.');
       }
       persistSessionSnapshotSync();
     },
     quit: async () => {
       for (const win of BrowserWindow.getAllWindows()) {
-        if (win.isDestroyed() || win.webContents.getURL().startsWith('data:')) continue;
+        if (win.isDestroyed() || setupWindows.has(win) || win.webContents.getURL().startsWith('data:')) continue;
         await allowWindowClose(win);
         markWindowCloseAllowed(win);
       }
@@ -5566,7 +5568,7 @@ function setupApplicationMenu() {
 }
 
 function getFirstBrowserWindow(): BrowserWindow | null {
-  return BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && !pictureInPicture?.isWindow(win.id) && !onboardingWindowIds.has(win.id) && !profilePickerWindowIds.has(win.id) && !privatePartitionsByWindow.has(win.id) && !isWebAppWindow(win.id))
+  return BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && !setupWindows.has(win) && !pictureInPicture?.isWindow(win.id) && !onboardingWindowIds.has(win.id) && !profilePickerWindowIds.has(win.id) && !privatePartitionsByWindow.has(win.id) && !isWebAppWindow(win.id))
     ?? null;
 }
 
@@ -6263,7 +6265,7 @@ app.whenReady().then(async () => {
   });
   setupWorkspaces();
   setupOpenTabHandlers({
-    scope: win => pictureInPicture?.isWindow(win.id) || isWebAppWindow(win.id) || onboardingWindowIds.has(win.id) || profilePickerWindowIds.has(win.id) ? null
+    scope: win => setupWindows.has(win) || pictureInPicture?.isWindow(win.id) || isWebAppWindow(win.id) || onboardingWindowIds.has(win.id) || profilePickerWindowIds.has(win.id) ? null
       : privatePartitionsByWindow.get(win.id) ?? (workspaceByWindow.has(win.id) ? `workspace:${workspaceByWindow.get(win.id)}` : 'regular'),
     ready: win => !win.webContents.isLoadingMainFrame() &&
       !windowSuspensionById.get(win.id)?.isUnloaded && !windowSuspensionById.get(win.id)?.isRestoring,

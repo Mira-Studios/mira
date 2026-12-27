@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
+<title>Mira Setup</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#19191c; color:#fafafa; font:14px system-ui; user-select:none; padding:26px 28px; -webkit-app-region:drag }
+header, label, #folder { display:flex; align-items:center; gap:10px }
+strong { font-size:22px; letter-spacing:-.6px }
+small, label, #hint { font-size:13px; color:#b9b9bf }
+button { border:0; background:none; color:#ff8391; font:inherit; font-weight:550; cursor:pointer; padding:4px; -webkit-app-region:no-drag }
+button:hover { filter:brightness(1.2) }
+#close { margin-left:auto; color:#ccc; font:22px system-ui }
+main { margin-top:23px }
+label { justify-content:space-between }
+#folder { background:#27272b; border:1px solid #36363b; border-radius:9px; margin-top:6px; padding:11px 13px }
+svg { flex:none; color:#bbb }
+#location { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px }
+#install { margin-top:22px; width:100%; background:#ff5266; color:#180508; padding:11px; border-radius:9px; font-weight:650 }
+#status { max-height:78px; overflow:auto; overflow-wrap:anywhere; line-height:1.45; -webkit-app-region:no-drag; user-select:text }
+progress { margin:6px 0 10px; width:100%; height:6px; border-radius:4px; overflow:hidden; appearance:none }
+progress::-webkit-progress-bar { background:#35353b }
+progress::-webkit-progress-value { background:#ff5266; border-radius:4px }
+progress:indeterminate::-webkit-progress-bar { background:linear-gradient(90deg,#35353b 25%,#ff5266 50%,#35353b 75%) 0/200% 100%; animation:slide 1.6s infinite linear }
+@keyframes slide { to { background-position:200% 0 } }
+@media (prefers-reduced-motion:reduce) { progress:indeterminate::-webkit-progress-bar { animation:none } }
+</style>
+<header><img src="../assets/mira_icon.png" width="36" height="36" alt=""><strong>Mira</strong><small id="version"></small><button id="close" aria-label="Close" hidden>×</button></header>
+<main id="options" hidden>
+<label>Install location <button id="change">Change</button></label>
+<div id="folder"><svg width="18" height="17" viewBox="0 0 20 18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 5V3Q1 1 3 1H8L11 4H17Q19 4 19 6V14Q19 16 17 16H3Q1 16 1 14Z"/></svg><span id="location"></span></div>
+<button id="install">Install Mira</button>
+</main>
+<main id="working">
+<p id="status" role="status">Preparing…</p>
+<progress max="100" aria-label="Installation progress"></progress>
+<p id="hint"></p>
+</main>
+</html>
