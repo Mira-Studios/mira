@@ -874,7 +874,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         const restoreState = await ipc.invoke<SessionRestoreState>('session-get-restore-state');
         if (cancelled || bootDetachedTransferHandledRef.current) return;
 
-        if (restoreState?.hasPendingRestore && startupIncomingUrlsRef.current.length === 0) {
+        if (restoreState?.hasPendingRestore) {
           const restoreBehavior: StartupRestoreBehavior =
             getBrowserSettings().startupRestoreBehavior;
           if (restoreBehavior === 'ask') {
@@ -2642,20 +2642,20 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
     ipc.on('open-url-in-new-tab', onOpenUrlInNewTab);
 
-    if (!didConsumeIncomingUrlsRef.current && isBootstrapReady) {
+    if (!didConsumeIncomingUrlsRef.current && isBootstrapReady && !restorePromptOpen) {
       didConsumeIncomingUrlsRef.current = true;
       const incomingUrls = startupIncomingUrlsRef.current;
       startupIncomingUrlsRef.current = [];
       if (incomingUrls.length > 0) {
-        navigateRef.current(incomingUrls[0], activeIdRef.current);
-        incomingUrls.slice(1).forEach((incomingUrl) => {
-          newTabRef.current(incomingUrl);
-        });
+        // An external launch may have just restored a session. Only reuse the
+        // placeholder tab when the user started fresh.
+        if (restoreRevision === 0) navigateRef.current(incomingUrls.shift()!, activeIdRef.current);
+        incomingUrls.forEach((incomingUrl) => newTabRef.current(incomingUrl));
       }
     }
 
     return () => ipc.off('open-url-in-new-tab', onOpenUrlInNewTab);
-  }, [findTabIdForWebContentsId, isBootstrapReady, miraUrlToName, newTabToRight]);
+  }, [findTabIdForWebContentsId, isBootstrapReady, miraUrlToName, newTabToRight, restorePromptOpen, restoreRevision]);
 
   useEffect(() => {
     const ipc = electron?.ipcRenderer;

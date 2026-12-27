@@ -119,11 +119,11 @@ async function restoreMutedTab(index: number, tabUrl: string) {
     'Restored webview applies its saved mute state',
   );
 }
-async function restart() {
+async function restart(...args: string[]) {
   await command('quit');
   await until(() => child.exitCode !== null, 'App quits');
   fs.unlinkSync(path.join(root, 'default-ready.json'));
-  child = spawn(createRequire(import.meta.url)('electron') as string, [fixture], {
+  child = spawn(createRequire(import.meta.url)('electron') as string, [fixture, ...args], {
     cwd: desktop,
     env: environment,
     windowsHide: true,
@@ -277,6 +277,22 @@ try {
     );
     assert.equal(await count(), 1, 'Only the last open window returns');
   }
+  const external = url + '?external';
+  await restart(external);
+  const savedUrls = () => saved().windows.flatMap((win: { tabs: { url: string }[] }) => win.tabs.map(tab => tab.url));
+  await until(() => savedUrls().includes(external), 'External link opens on startup');
+  assert.ok(savedUrls().includes(url), 'External link does not replace a restored tab');
+
+  await settings({ startupRestoreBehavior: 'ask' });
+  const another = url + '?another';
+  await restart(another);
+  await until(async () => (await count()) > 0 && await evaluate<boolean>(
+    "document.body.innerText.includes('Restore Tabs')",
+  ), 'External link respects Always Ask');
+  await evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Restore Tabs').click(); true");
+  await until(() => savedUrls().includes(another), 'Link opens after accepting restore');
+  assert.ok(savedUrls().includes(external), 'Previous external link is still present');
+
   console.log(
     `PASS: all normal windows (including blank windows) and workspace windows restore across real app restarts.\nArtifacts: ${root}`,
   );
