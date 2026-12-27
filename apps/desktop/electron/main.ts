@@ -2197,8 +2197,9 @@ function pickPortableAsset(release: GitHubRelease): GitHubReleaseAsset | null {
   return null;
 }
 
-async function fetchReleases(includePrerelease: boolean): Promise<GitHubRelease[]> {
+async function fetchReleases(includePrerelease: boolean, signal?: AbortSignal): Promise<GitHubRelease[]> {
   const response = await fetch(GITHUB_RELEASES_API_URL, {
+    signal,
     headers: {
       Accept: 'application/vnd.github+json',
       'User-Agent': 'mira-updater',
@@ -2244,8 +2245,8 @@ function canAutoInstallUpdatesOnLaunch(): boolean {
   return installedUpdateFormat() !== null;
 }
 
-async function checkForUpdates(includePrerelease: boolean): Promise<UpdateCheckResult | null> {
-  const releases = await fetchReleases(includePrerelease);
+async function checkForUpdates(includePrerelease: boolean, signal?: AbortSignal): Promise<UpdateCheckResult | null> {
+  const releases = await fetchReleases(includePrerelease, signal);
   const latestRelease = pickLatestRelease(releases);
   if (!latestRelease) return null;
 
@@ -3901,10 +3902,13 @@ async function runCloseAutoUpdate(): Promise<boolean> {
 
   hasAttemptedCloseAutoUpdate = true;
 
-  try {
-    const result = await checkForUpdates(configuredAutoUpdateIncludePrerelease);
-    if (!result || !result.hasUpdate) return true;
+  // A failed background check must not cancel quit. Installation errors still
+  // leave the progress window open so the user can see what happened.
+  const result = await checkForUpdates(configuredAutoUpdateIncludePrerelease, AbortSignal.timeout(5000))
+    .catch(() => null);
+  if (!result?.hasUpdate || result.mode !== 'installer') return true;
 
+  try {
     if (configuredAutoUpdateMode === 'ask-on-close') {
       const host = getFirstBrowserWindow();
       if (!host) return true;
@@ -3915,8 +3919,6 @@ async function runCloseAutoUpdate(): Promise<boolean> {
       });
       if (!response.accepted) return true;
     }
-
-    if (result.mode !== 'installer') return true;
 
     await runInstallerUpdate(result.downloadUrl, result.assetName);
     return true;

@@ -355,7 +355,13 @@ function Browser() {
           delayMs: getMinimizedWindowSleepAfterMs(settings),
         }),
         electron.ipcRenderer.invoke('settings-set-ad-block-enabled', settings.adBlockEnabled),
-        ...(!electron.isPrivate ? [electron.ipcRenderer.invoke('settings-set-history-retention', settings.historyRetentionDays)] : []),
+        ...(!electron.isPrivate ? [
+          electron.ipcRenderer.invoke('settings-set-history-retention', settings.historyRetentionDays),
+          electron.ipcRenderer.invoke('updates-configure-auto-mode', {
+            mode: settings.autoUpdateOnLaunch,
+            includePrerelease: settings.includePrereleaseUpdates,
+          }),
+        ] : []),
         electron.ipcRenderer.invoke('settings-set-youtube-ad-beta-enabled', settings.youtubeAdBlockBetaEnabled),
         electron.ipcRenderer.invoke(
           'settings-set-tracker-block-enabled',
@@ -391,7 +397,8 @@ function Browser() {
   }, []);
 
   useEffect(() => {
-    if (!electron?.ipcRenderer || didCheckLaunchUpdateRef.current) return;
+    const ipc = electron?.ipcRenderer;
+    if (!ipc || didCheckLaunchUpdateRef.current) return;
 
     const settings = getBrowserSettings();
     const mode = settings.autoUpdateOnLaunch as AutoUpdateMode;
@@ -401,13 +408,13 @@ function Browser() {
     const runLaunchUpdateCheck = async () => {
       try {
         if (mode === 'auto-on-launch') {
-          await electron.ipcRenderer.invoke('updates-run-launch-auto', {
+          await ipc.invoke('updates-run-launch-auto', {
             includePrerelease: settings.includePrereleaseUpdates,
           });
           return;
         }
 
-        const response = await electron.ipcRenderer.invoke<UpdateCheckResponse>('updates-check', {
+        const response = await ipc.invoke<UpdateCheckResponse>('updates-check', {
           includePrerelease: settings.includePrereleaseUpdates,
         });
         if (!response.ok) return;

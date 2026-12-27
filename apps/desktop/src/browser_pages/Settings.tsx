@@ -583,16 +583,6 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     }
   };
 
-  useEffect(() => {
-    if (!electron?.ipcRenderer) return;
-    void electron.ipcRenderer
-      .invoke('updates-configure-auto-mode', {
-        mode: autoUpdateMode,
-        includePrerelease: includePrereleaseUpdates,
-      })
-      .catch(() => undefined);
-  }, [autoUpdateMode, includePrereleaseUpdates]);
-
   const handleThemeChange = (nextThemeId: string) => {
     setThemeId(nextThemeId);
     setSaveStatus('saving');

@@ -168,6 +168,16 @@ async function run() {
         win.hide();
         result = true;
       }
+      if (command.action === 'simulate-offline-updates') {
+        const fetch = globalThis.fetch;
+        globalThis.fetch = async (url, options) => {
+          if (String(url).includes('api.github.com/repos/Mira-Studios/mira/releases')) {
+            fs.writeFileSync(path.join(directory, 'update-check'), 'offline');
+            throw new Error('Simulated offline update check');
+          }
+          return fetch(url, options);
+        };
+      }
       if (command.action === 'window-close') win.close();
       if (command.action === 'window-show') {
         if (win.isMinimized()) win.restore();

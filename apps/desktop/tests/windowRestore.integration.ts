@@ -293,12 +293,17 @@ try {
   await until(() => savedUrls().includes(another), 'Link opens after accepting restore');
   assert.ok(savedUrls().includes(external), 'Previous external link is still present');
 
+  await command('simulate-offline-updates');
+  await settings({ autoUpdateOnLaunch: 'ask-on-close' });
+  await command('quit');
+  await until(() => child.exitCode !== null, 'Offline update check allows quit');
+  assert.ok(fs.existsSync(path.join(root, 'update-check')), 'Close checks work without visiting Settings');
   console.log(
     `PASS: all normal windows (including blank windows) and workspace windows restore across real app restarts.\nArtifacts: ${root}`,
   );
 } finally {
   try {
-    await command('quit');
+    if (child.exitCode === null) await command('quit');
   } catch {
     /* Isolated fixture only. */
   }
