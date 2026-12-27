@@ -10,6 +10,10 @@ on:
         description: "Tag to build (example: v1.2.3)"
         required: true
         type: string
+      macos_only:
+        description: Rebuild only macOS assets for an existing draft release
+        type: boolean
+        default: false
 
 env:
   # Monaco and its language workers can exceed the runner's default Node heap.
@@ -103,6 +107,7 @@ jobs:
             package-lock.json
 
       - name: Sync package version to repository
+        if: ${{ !inputs.macos_only }}
         shell: bash
         run: |
           default_branch="${{ github.event.repository.default_branch }}"
@@ -157,7 +162,16 @@ jobs:
     needs: prepare-version
     runs-on: ubuntu-latest
     steps:
+      - name: Check the existing draft for a macOS rebuild
+        if: inputs.macos_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-version.outputs.release_tag }}
+        run: |
+          test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+
       - name: Create draft GitHub release
+        if: ${{ !inputs.macos_only }}
         uses: softprops/action-gh-release@v1
         with:
           draft: true
@@ -166,6 +180,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-windows:
+    if: ${{ !inputs.macos_only }}
     needs:
       - prepare-version
       - create-release
@@ -253,6 +268,25 @@ jobs:
               exit 1
             fi
           done
+          # electron-builder 26.8.1 uses the P12 password to unlock its temporary
+          # keychain. Import explicitly and pass the unlocked keychain instead.
+          umask 077
+          export CSC_KEYCHAIN="$RUNNER_TEMP/mira-signing.keychain-db"
+          cert="$RUNNER_TEMP/mira-signing.p12"
+          trap 'rm -f "$cert"; security delete-keychain "$CSC_KEYCHAIN" || true' EXIT
+          keychain_password="$(openssl rand -hex 32)"
+          echo "::add-mask::$keychain_password"
+          security create-keychain -p "$keychain_password" "$CSC_KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$CSC_KEYCHAIN"
+          security unlock-keychain -p "$keychain_password" "$CSC_KEYCHAIN"
+          printf '%s' "$CSC_LINK" | base64 -D > "$cert"
+          security import "$cert" -k "$CSC_KEYCHAIN" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          rm -f "$cert"
+          unset CSC_LINK CSC_KEY_PASSWORD
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$CSC_KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$CSC_KEYCHAIN" "$HOME/Library/Keychains/login.keychain-db"
+          security find-identity -v -p codesigning "$CSC_KEYCHAIN" | grep -F "($APPLE_TEAM_ID)" >/dev/null
+          umask 022
           npx --no-install electron-builder --mac --x64 --arm64 --publish never --config.forceCodeSigning=true
 
       - name: Verify both macOS signatures and notarization tickets
@@ -282,6 +316,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-linux:
+    if: ${{ !inputs.macos_only }}
     needs:
       - prepare-version
       - create-release
