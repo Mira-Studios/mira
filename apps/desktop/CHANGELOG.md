@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.3.2 - 2026-12-27
+
 ### Added
 
 - Offline setup with an install location picker for Windows, macOS ZIPs, and Linux AppImages.
