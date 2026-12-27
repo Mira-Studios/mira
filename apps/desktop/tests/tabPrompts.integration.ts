@@ -266,6 +266,28 @@ try {
     'Prompt draft survives tab switch',
   );
   await respond('Cancel');
+  const closeA = () =>
+    evaluate(`document.querySelector('[data-tab-id="${a}"] [aria-label="Close tab"]').click();true`);
+  const runA = (code: string) => evaluate(`${guest(aGuest)}.executeJavaScript(${JSON.stringify(code)})`);
+  await runA("window.onbeforeunload = () => ''; true");
+  await closeA();
+  await interaction('Leave site?');
+  await respond('Stay');
+  await runA("window.onbeforeunload = event => { event.preventDefault(); event.returnValue = ''; }; true");
+  await closeA();
+  await interaction('Leave site?');
+  await respond('Stay');
+  await runA(`(() => {
+    window.onbeforeunload = null;
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    frame.id = 'draft-frame';
+    frame.contentWindow.addEventListener('beforeunload', event => { event.returnValue = 'Draft'; });
+    return true;
+  })()`);
+  await closeA();
+  await interaction('Leave site?');
+  await respond('Stay');
+  await runA("document.getElementById('draft-frame').remove(); true");
   // Real editor save-changes prompt, identified by editor tab rather than host renderer.
   const file = path.join(root, 'unsaved.txt');
   fs.writeFileSync(file, 'original');
@@ -314,6 +336,19 @@ try {
     async () =>
       await evaluate<boolean>(`!document.querySelector('#site-permission-prompt-message')`),
     'Navigation clears stale source prompt',
+  );
+  await select(b);
+  await evaluate(`${guest(bGuest)}.executeJavaScript(\`(() => {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    for (const target of [window, frame.contentWindow]) {
+      target.addEventListener('beforeunload', event => { event.returnValue = ''; });
+    }
+    return true;
+  })()\`)`);
+  await evaluate(`document.querySelector('[data-tab-id="${b}"] [aria-label="Close tab"]').click();true`);
+  await until(
+    async () => await evaluate<boolean>(`!document.querySelector('[data-tab-id="${b}"]')`),
+    'Empty returnValue in the page and an embedded frame closes without a warning',
   );
   console.log(
     `PASS: permission, passkey, JavaScript and editor-save prompts stay with source tabs; background requests stay hidden, drafts survive, tabs remain clickable and navigation cancels stale requests.\nArtifacts: ${root}`,

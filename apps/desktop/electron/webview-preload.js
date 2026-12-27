@@ -62,7 +62,7 @@ contextBridge.executeInMainWorld({ func: () => {
     states.set(event, state);
     Object.defineProperties(event, {
       preventDefault: { value: () => { state.requested = true; } },
-      returnValue: { get: () => state.value, set: (value) => { state.value = text(value); state.requested = true; } },
+      returnValue: { get: () => state.value, set: (value) => { state.value = text(value); } },
     });
   };
   const finish = (event) => {
@@ -70,7 +70,7 @@ contextBridge.executeInMainWorld({ func: () => {
     if (!state) return;
     state.finished = true;
     if (event.defaultPrevented) state.requested = true;
-    if (!state.requested) return;
+    if (!state.requested && !state.value) return;
     if (state.probe) return;
     state.accepted = bridge.dialog({ type: 'beforeunload', trusted: event.isTrusted }) === true;
     if (!state.accepted) {
@@ -113,7 +113,11 @@ contextBridge.executeInMainWorld({ func: () => {
         propertyHandler = typeof handler === 'function' ? handler : null;
         onUnload.set.call(window, propertyHandler ? function (event) {
           const value = propertyHandler?.call(window, event);
-          if (value != null) event.returnValue = value;
+          // A handler return cancels even for '', unlike assigning an empty returnValue.
+          if (value != null) {
+            event.preventDefault();
+            event.returnValue = value;
+          }
         } : null);
         moveFinishLast();
       },
@@ -128,7 +132,7 @@ contextBridge.executeInMainWorld({ func: () => {
         const event = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(event);
         const state = states.get(event);
-        return state ? state.requested || event.defaultPrevented : true;
+        return state ? state.requested || !!state.value || event.defaultPrevented : true;
       } finally { suspensionProbe = false; }
     },
     checkBeforeUnload: () => {

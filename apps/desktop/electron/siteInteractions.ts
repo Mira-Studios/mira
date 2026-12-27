@@ -96,14 +96,14 @@ export async function confirmContentsClose(contents: WebContents): Promise<boole
         result = await frame.executeJavaScript(`(() => {
       if (window.__miraSiteInteractions) return window.__miraSiteInteractions.checkBeforeUnload();
       const event = new Event('beforeunload', {cancelable:true});
-      let requested = false;
-      Object.defineProperty(event, 'returnValue', {get:()=>'', set:()=>{requested=true;}});
+      let returnValue = '';
+      Object.defineProperty(event, 'returnValue', {get:()=>returnValue, set:value=>{returnValue=String(value ?? '');}});
       const handler = window.onbeforeunload;
       window.onbeforeunload = null;
       try {
         window.dispatchEvent(event);
         const value = handler?.call(window, event);
-        return requested || event.defaultPrevented || (value !== undefined && value !== null) ? 'ask' : true;
+        return returnValue || event.defaultPrevented || (value !== undefined && value !== null) ? 'ask' : true;
       } finally { window.onbeforeunload = handler; }
     })()`);
       } catch (error) {

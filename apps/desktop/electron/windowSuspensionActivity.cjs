@@ -104,11 +104,11 @@ function installSuspensionActivity() {
     const handler = window.onbeforeunload;
     if (!handler && unloadListeners.size === 0) return false;
     const event = new Event('beforeunload', { cancelable: true });
-    let requested = false;
+    let returnValue = '';
     Object.defineProperty(event, 'returnValue', {
-      get: () => '',
-      set: () => {
-        requested = true;
+      get: () => returnValue,
+      set: (value) => {
+        returnValue = String(value ?? '');
       },
     });
     const alert = window.alert;
@@ -121,7 +121,7 @@ function installSuspensionActivity() {
     try {
       window.dispatchEvent(event);
       const value = handler?.call(window, event);
-      return requested || event.defaultPrevented || value != null;
+      return !!returnValue || event.defaultPrevented || value != null;
     } finally {
       window.onbeforeunload = handler;
       window.alert = alert;

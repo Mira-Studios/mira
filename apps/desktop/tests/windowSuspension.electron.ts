@@ -159,6 +159,8 @@ async function run() {
       false,
       'Unsaved work in empty helper frames is protected',
     );
+    await empty.executeJavaScript("window.onbeforeunload = event => { event.returnValue = ''; }; undefined");
+    assert.equal(await areWindowContentsIdle(guests()), true, 'Empty frame returnValue allows suspension');
     await empty.executeJavaScript('window.onbeforeunload = null');
     await win.webContents.executeJavaScript('document.body.dataset.miraPreventSuspension = "true"');
     assert.equal(

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Fix false unsaved changes warning
+
 ## v1.3.1 - 2026-11-22
 
 ### Added 
