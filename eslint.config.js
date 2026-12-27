@@ -18,6 +18,15 @@ export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    files: ['apps/desktop/build/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: globals.node },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['apps/desktop/native/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['electron/**/*.{js,ts}', 'apps/desktop/electron/**/*.{js,ts}'],
     languageOptions: {
       ecmaVersion: 'latest',

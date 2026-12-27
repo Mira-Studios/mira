@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/* global require, window, document */
 const { ipcRenderer } = require('electron');
 
 window.addEventListener('DOMContentLoaded', () => {
