@@ -1400,6 +1400,37 @@ textarea {
   color: var(--tabTextActive, var(--surfaceTextActive));
 }
 
+.tab-split-partner:not(.theme-tab-selected) {
+  border-color: var(--tabBorderHover, var(--surfaceBorderHover));
+}
+
+.split-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--surfaceBorder);
+}
+
+.split-divider:hover,
+.split-divider:focus-visible {
+  background: var(--accentPrimary, var(--surfaceBorderHover));
+  outline: none;
+}
+
+.split-pane-active::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--accentPrimary, var(--surfaceBorderHover));
+}
+
 .theme-tab-selected {
   background: var(--tabBgHover, var(--surfaceBgHover));
   border-color: var(--tabBorderHover, var(--surfaceBorderHover));

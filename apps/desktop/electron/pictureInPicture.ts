@@ -59,6 +59,9 @@ export function setupPictureInPicture(options: {
   const playerSession = session.fromPartition('mira-picture-in-picture-player', { cache: false });
   const candidates = new Map<string, Candidate>();
   const active = new Map<number, number | null>();
+  const beside = new Map<number, number>();
+  const onScreen = ({ host, contents }: { host: BrowserWindow; contents: WebContents }) =>
+    active.get(host.id) === contents.id || beside.get(host.id) === contents.id;
   const settings = new Map<number, PipSettings>();
   const hosts = new Set<number>();
   const dismissed = new Set<string>();
@@ -350,7 +353,7 @@ export function setupPictureInPicture(options: {
     }
     refreshThrottling();
     for (const source of candidates.values()) {
-      if (!hidden(source.host) && active.get(source.host.id) === source.contents.id)
+      if (!hidden(source.host) && onScreen(source))
         dismissed.delete(source.key);
     }
     if (player) {
@@ -363,7 +366,7 @@ export function setupPictureInPicture(options: {
       const mode = pipMode(
         preferences(current.host),
         hidden(current.host),
-        active.get(current.host.id) === current.contents.id,
+        onScreen(current),
       );
       if (!mode || dismissed.has(current.key)) {
         close();
@@ -400,7 +403,7 @@ export function setupPictureInPicture(options: {
           pipMode(
             preferences(source.host),
             hidden(source.host),
-            active.get(source.host.id) === source.contents.id,
+            onScreen(source),
           ),
       )
       .sort((a, b) => b.video.area - a.video.area || b.seen - a.seen)[0];
@@ -410,7 +413,7 @@ export function setupPictureInPicture(options: {
         pipMode(
           preferences(source.host),
           hidden(source.host),
-          active.get(source.host.id) === source.contents.id,
+          onScreen(source),
         )!,
       );
   };
@@ -545,6 +548,7 @@ export function setupPictureInPicture(options: {
         hosts.delete(host.id);
         settings.delete(host.id);
         active.delete(host.id);
+        beside.delete(host.id);
         for (const [key, candidate] of candidates)
           if (candidate.host === host) {
             candidates.delete(key);
@@ -553,6 +557,11 @@ export function setupPictureInPicture(options: {
         if (options.privateHost(host)) delete placements[keyFor(host)];
         refreshThrottling();
       });
+    },
+    /** The page shown next to the active one in split view. */
+    setBeside(host: BrowserWindow, id: number | null) {
+      if (id === null) beside.delete(host.id);
+      else beside.set(host.id, id);
     },
     setActive(host: BrowserWindow, id: number | null) {
       active.set(host.id, id);

@@ -177,6 +177,7 @@ const SITE_PERMISSIONS_FILE = 'site-permissions.json';
 
 interface TabSessionSnapshot {
   isMuted?: boolean;
+  splitId?: string;
   group?: TabGroup;
   isPinned?: boolean;
   id: string;
@@ -1720,6 +1721,7 @@ function normalizeTabSessionSnapshot(value: unknown, includeBlank = false): TabS
     isPinned: candidate.isPinned === true,
     isMuted: candidate.isMuted === true,
     group: candidate.isPinned === true ? undefined : normalizeTabGroup(candidate.group),
+    splitId: typeof candidate.splitId === 'string' && candidate.splitId ? candidate.splitId : undefined,
     favicon:
       typeof candidate.favicon === 'string' && candidate.favicon.trim()
         ? candidate.favicon.trim()
@@ -4357,9 +4359,11 @@ function setupWindowControlsHandlers() {
       && target.navigationHistory.getActiveIndex() === index;
   });
 
-  ipcMain.handle('tab-set-active-webcontents', (event, webContentsId: unknown) => {
+  ipcMain.handle('tab-set-active-webcontents', (event, webContentsId: unknown, besideId: unknown) => {
     const hostWindow = BrowserWindow.fromWebContents(event.sender);
     if (!hostWindow || hostWindow.isDestroyed()) return false;
+    // The other half of a split view is on screen too.
+    pictureInPicture?.setBeside(hostWindow, typeof besideId === 'number' ? besideId : null);
 
     const id = typeof webContentsId === 'number' && Number.isFinite(webContentsId)
       ? Math.floor(webContentsId)
@@ -4455,6 +4459,8 @@ function setupWindowControlsHandlers() {
       groups?: unknown;
       isVertical?: unknown;
       isEditor?: unknown;
+      isSplit?: unknown;
+      isActive?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;
@@ -4498,6 +4504,9 @@ function setupWindowControlsHandlers() {
         label: 'Duplicate',
         click: () => sendCommand('duplicate'),
       },
+      candidate.isSplit === true
+        ? { label: 'Close Split View', click: () => sendCommand('split-close') }
+        : { label: candidate.isActive === true ? 'Split with New Tab' : 'Split with Current Tab', click: () => sendCommand('split-open') },
       {
         label: isPinned ? 'Unpin Tab' : 'Pin Tab',
         click: () => sendCommand('toggle-pin'),
