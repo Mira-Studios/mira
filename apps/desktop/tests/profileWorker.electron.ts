@@ -1,4 +1,5 @@
 // Only loaded by profiles.integration.ts from an isolated temporary app.
+import './backgroundWindows.electron.ts';
 import { app, BrowserWindow, dialog, session, Menu, webContents, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,6 +27,10 @@ if (process.env.MIRA_PERMISSION_TEST === '1') app.on('session-created', target =
     return setHandler(handler);
   };
 });
+const downloadDirectory = process.env.MIRA_DOWNLOAD_TEST_DIR;
+if (downloadDirectory) app.on('session-created', target => target.on('will-download', (_event, item) => {
+  item.setSavePath(path.join(downloadDirectory, item.getFilename()));
+}));
 let nativeMenu: Menu | null = null;
 if (process.env.MIRA_NATIVE_MENU_TEST === '1') {
   const popup = Menu.prototype.popup;
@@ -90,6 +95,7 @@ async function run() {
       code?: string;
       index?: number;
       value?: string;
+      payload?: unknown;
       file?: string;
       bounds?: { x: number; y: number; width: number; height: number };
       webContentsId?: number;
@@ -131,7 +137,11 @@ async function run() {
       }
       if (command.action === 'permission-answer') result = permissionAnswer;
       if (command.action === 'shortcut') {
-        win.webContents.send('app-shortcut', command.value);
+        win.webContents.send('app-shortcut', command.value, command.payload);
+        result = true;
+      }
+      if (command.action === 'open-external-url') {
+        app.emit('second-instance', {}, ['mira', '.', command.value], '', null);
         result = true;
       }
       if (command.action === 'menu-snapshot') result = nativeMenu?.items.map(item => item.label) ?? [];

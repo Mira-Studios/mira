@@ -41,7 +41,7 @@ fs.writeFileSync(
 const environment = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
-  MIRA_PROFILE_TEST_CONTROL: root,
+  MIRA_PROFILE_TEST_CONTROL: root, MIRA_TEST_PAGE_FOCUS: '1',
   MIRA_PERMISSION_TEST: '1',
 };
 delete environment.ELECTRON_RUN_AS_NODE;
