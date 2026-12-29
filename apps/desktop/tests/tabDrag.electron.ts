@@ -1,4 +1,5 @@
 // Start the renderer on localhost:5173, then run: electron tests/tabDrag.electron.ts
+import './backgroundWindows.electron.ts';
 import { app, BrowserWindow, screen, ipcMain } from 'electron';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
