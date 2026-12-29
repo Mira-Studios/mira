@@ -8,7 +8,7 @@ import { promptMatchesTab, type TabPromptScope } from '../features/tabs/tabPromp
 
 type Request = {
   requestId: string;
-  kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey';
+  kind: 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey' | 'sign-in';
   site: string;
   phoneAvailable?: boolean;
   connecting?: boolean;
@@ -46,6 +46,8 @@ function Interaction({
   const passkey = request.kind === 'passkey';
   const leave = request.kind === 'beforeunload';
   const alert = request.kind === 'alert';
+  const signIn = request.kind === 'sign-in';
+  const [password, setPassword] = useState('');
   const title = request.connecting
     ? 'Use your phone'
     : request.app
@@ -56,7 +58,9 @@ function Interaction({
           ? request.intent === 'create'
             ? 'Create a passkey?'
             : 'Use a passkey?'
-          : request.site;
+          : signIn
+            ? `Sign in to ${request.site}`
+            : request.site;
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const element = panel.current;
@@ -77,6 +81,7 @@ function Interaction({
         requestId: request.requestId,
         accepted,
         value: choice,
+        ...(signIn ? { password } : {}),
       })
       .catch(() => undefined);
   };
@@ -155,6 +160,36 @@ function Interaction({
             }}
           />
         )}
+        {signIn && (
+          <div
+            className="site-interaction-fields"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') respond(true);
+            }}
+          >
+            <label>
+              User name
+              <input
+                ref={input}
+                className="theme-input"
+                autoComplete="off"
+                spellCheck={false}
+                value={value}
+                onChange={(event) => onValueChange(event.target.value)}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                className="theme-input"
+                type="password"
+                autoComplete="off"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </label>
+          </div>
+        )}
         <div className="site-interaction-actions">
           {request.secondaryLabel && (
             <button className="theme-btn theme-btn-nav" onClick={() => respond(false, 'secondary')}>
@@ -191,7 +226,9 @@ function Interaction({
                       : request.intent === 'create'
                         ? 'Create passkey'
                         : 'Use passkey'
-                    : 'OK')}
+                    : signIn
+                      ? 'Sign in'
+                      : 'OK')}
             </button>
           )}
         </div>
