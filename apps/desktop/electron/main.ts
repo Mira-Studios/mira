@@ -38,6 +38,7 @@ import { setupPageZoom } from './pageZoom.ts';
 import { createDevToolsController } from './devTools.ts';
 import { setupWebApps, isWebAppWindow, openWebAppFromArgv, queueWebAppLaunch } from './webApps.ts';
 import { WEB_APP_TITLEBAR_HEIGHT } from './webAppPolicy.ts';
+import { setupClearBrowsingData } from './clearBrowsingData.ts';
 import { setupWindowSuspension, revealRestoredWindow } from './windowSuspension.ts';
 import { normalizeWindowSuspensionSettings, type MinimizedWindowLifecycle } from './minimizedWindowLifecycle.ts';
 import { areWindowContentsIdle, hasWindowDownloads } from './windowSuspensionSafety.ts';
@@ -6263,6 +6264,17 @@ app.whenReady().then(async () => {
   await loadRecentlyClosed();
   const recentlyClosedExpiryTimer = setInterval(expireRecentlyClosed, 60_000);
   recentlyClosedExpiryTimer.unref();
+  await setupClearBrowsingData({
+    ownOrigins: app.isPackaged ? ['file://'] : ['file://', 'http://localhost:5173'],
+    clearHistory: async (since) => {
+      recentlyClosedEntries = recentlyClosedEntries.filter((entry) => entry.closedAt < since);
+      saveRecentlyClosed();
+      broadcastRecentlyClosed();
+      await historyStore.clear(since);
+      broadcastHistoryChange();
+    },
+    isPrivate: (event) => isPrivateContents(event.sender),
+  });
   setupHistoryHandlers();
   setupVersionExposure();
   setupVersionHandlers();

@@ -16,6 +16,7 @@ import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
 import { clearHistoryEntries } from '../features/history/clientHistory';
+import ClearBrowsingData from '../features/security/ClearBrowsingData';
 import { HISTORY_RETENTION_OPTIONS, normalizeHistoryRetentionDays } from '../../electron/historyPolicy';
 import {
   DEFAULT_BROWSER_SETTINGS,
@@ -2053,6 +2054,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     </label>
                     {historyRetentionError && <p className="privacy-notice" role="alert">{historyRetentionError}</p>}
                   </SettingsGroup>
+                  <ClearBrowsingData />
                   <SettingsGroup>
                     <div className="settings-card-header"><h3 className="settings-card-title">Sites</h3></div>
                     <div className="privacy-navigation">
