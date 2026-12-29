@@ -1761,7 +1761,7 @@ export default function TabView() {
             }}
           >
             {isEditorUrl(tab.url) ? <FileEditor key={`${tab.url}:${tab.reloadToken}`} tab={tab} active={isVisible} /> : isInternal(tab.url) ? (
-              <div className="internal-page-scroll" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              <div className="internal-page-scroll" data-active-page={tab.id === activeId || undefined} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 {renderInternal(tab.url, tab.reloadToken)}
               </div>
             ) : (
