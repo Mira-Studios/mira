@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDownloads } from '../features/downloads/DownloadProvider';
+import { isActiveDownload } from '../features/downloads/downloadReducer';
 import DownloadPopup from './DownloadPopup';
 import { LAYOUT_APPLIED_EVENT } from '../features/layouts/applyLayout';
 
@@ -25,7 +26,7 @@ export default function DownloadButton() {
     (d) => d.status !== 'completed' && d.status !== 'canceled' && d.status !== 'error',
   ).length;
   const activeDownloads = useMemo(
-    () => downloads.filter((d) => d.status === 'pending' || d.status === 'in-progress'),
+    () => downloads.filter(isActiveDownload),
     [downloads],
   );
 
