@@ -89,6 +89,7 @@ export type BrowserSettings = {
   adBlockEnabled: boolean;
   youtubeAdBlockBetaEnabled: boolean;
   trackerBlockEnabled: boolean;
+  removeLinkTracking: boolean;
   quitOnLastWindowClose: boolean;
   openExternalLinksInNewWindow: boolean;
   showNewTabBranding: boolean;
@@ -146,6 +147,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   adBlockEnabled: false,
   youtubeAdBlockBetaEnabled: false,
   trackerBlockEnabled: false,
+  removeLinkTracking: false,
   quitOnLastWindowClose: false,
   openExternalLinksInNewWindow: true,
   showNewTabBranding: false,
@@ -538,6 +540,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
       candidate.trackerBlockEnabled,
       normalizeAdBlockEnabled(candidate.adBlockEnabled),
     ),
+    removeLinkTracking: candidate.removeLinkTracking === true,
     quitOnLastWindowClose: normalizeQuitOnLastWindowClose(candidate.quitOnLastWindowClose),
     openExternalLinksInNewWindow:
       typeof candidate.openExternalLinksInNewWindow === 'boolean'

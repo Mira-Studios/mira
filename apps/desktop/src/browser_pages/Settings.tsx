@@ -296,6 +296,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
   const [devToolsOpenMode, setDevToolsOpenMode] = useState(() => initialSettings.devToolsOpenMode);
   const [adBlockEnabled, setAdBlockEnabled] = useState(() => initialSettings.adBlockEnabled);
   const [youtubeAdBlockBetaEnabled, setYoutubeAdBlockBetaEnabled] = useState(() => initialSettings.youtubeAdBlockBetaEnabled);
+  const [removeLinkTracking, setRemoveLinkTracking] = useState(() => initialSettings.removeLinkTracking);
   const [trackerBlockEnabled, setTrackerBlockEnabled] = useState(
     () => initialSettings.trackerBlockEnabled,
   );
@@ -679,6 +680,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
         adBlockEnabled,
         youtubeAdBlockBetaEnabled,
         trackerBlockEnabled,
+        removeLinkTracking,
         quitOnLastWindowClose,
         openExternalLinksInNewWindow,
         showNewTabBranding,
@@ -726,6 +728,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     adBlockEnabled,
     youtubeAdBlockBetaEnabled,
     trackerBlockEnabled,
+    removeLinkTracking,
     quitOnLastWindowClose,
     openExternalLinksInNewWindow,
     showNewTabBranding,
@@ -2052,6 +2055,16 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                       </select>
                     </label>
                     {historyRetentionError && <p className="privacy-notice" role="alert">{historyRetentionError}</p>}
+                  </SettingsGroup>
+                  <SettingsGroup>
+                    <div className="settings-card-header"><h3 className="settings-card-title">Tracking</h3></div>
+                    <label htmlFor="remove-link-tracking" className="settings-setting-row">
+                      <span className="settings-setting-meta">
+                        <span className="settings-setting-label">Remove tracking from links</span>
+                        <span className="settings-setting-description">Removes tracking codes from links you open and asks sites not to sell or share your data.</span>
+                      </span>
+                      <input id="remove-link-tracking" type="checkbox" className="settings-toggle settings-setting-control" checked={removeLinkTracking} onChange={(event) => { setRemoveLinkTracking(event.currentTarget.checked); setSaveStatus('saving'); }} />
+                    </label>
                   </SettingsGroup>
                   <SettingsGroup>
                     <div className="settings-card-header"><h3 className="settings-card-title">Sites</h3></div>

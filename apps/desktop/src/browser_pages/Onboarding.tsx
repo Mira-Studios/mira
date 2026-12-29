@@ -80,6 +80,9 @@ export default function Onboarding() {
   const [trackerBlockEnabled, setTrackerBlockEnabled] = useState(
     () => initialSettings.trackerBlockEnabled,
   );
+  const [removeLinkTracking, setRemoveLinkTracking] = useState(
+    () => initialSettings.removeLinkTracking,
+  );
   const [autoUpdateMode, setAutoUpdateMode] = useState<AutoUpdateMode>(
     () => initialSettings.autoUpdateOnLaunch,
   );
@@ -172,6 +175,7 @@ export default function Onboarding() {
       runOnStartup: canConfigureRunOnStartup ? runOnStartup : false,
       adBlockEnabled,
       trackerBlockEnabled,
+      removeLinkTracking,
       autoUpdateOnLaunch:
         canAutoInstallOnLaunch || autoUpdateMode === 'off' || autoUpdateMode === 'ask-on-launch'
           ? autoUpdateMode
@@ -403,6 +407,23 @@ export default function Onboarding() {
                       className="settings-toggle settings-setting-control"
                       checked={trackerBlockEnabled}
                       onChange={(event) => setTrackerBlockEnabled(event.currentTarget.checked)}
+                    />
+                  </label>
+
+                  <label className="settings-setting-row" htmlFor="onboarding-link-tracking">
+                    <span className="settings-setting-meta">
+                      <span className="settings-setting-label">Remove tracking from links</span>
+                      <span className="settings-setting-description">
+                        Removes tracking codes from links you open and asks sites not to sell or
+                        share your data.
+                      </span>
+                    </span>
+                    <input
+                      id="onboarding-link-tracking"
+                      type="checkbox"
+                      className="settings-toggle settings-setting-control"
+                      checked={removeLinkTracking}
+                      onChange={(event) => setRemoveLinkTracking(event.currentTarget.checked)}
                     />
                   </label>
                 </div>

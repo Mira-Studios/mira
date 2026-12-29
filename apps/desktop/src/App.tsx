@@ -363,6 +363,7 @@ function Browser() {
           }),
         ] : []),
         electron.ipcRenderer.invoke('settings-set-youtube-ad-beta-enabled', settings.youtubeAdBlockBetaEnabled),
+        electron.ipcRenderer.invoke('settings-set-remove-link-tracking', settings.removeLinkTracking),
         electron.ipcRenderer.invoke(
           'settings-set-tracker-block-enabled',
           settings.trackerBlockEnabled,
