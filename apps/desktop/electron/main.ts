@@ -4022,6 +4022,11 @@ function setupAdBlocker(ses: Electron.Session = session.defaultSession) {
     callback({ cancel: shouldBlockRequest(details.url, details.resourceType) });
   });
 
+  // A blocked frame or image would otherwise leave an error box in the page.
+  ses.webRequest.onErrorOccurred((details) => {
+    if (details.error !== 'net::ERR_BLOCKED_BY_CLIENT' || !['subFrame', 'image'].includes(details.resourceType)) return;
+    try { details.webContents?.send('mira-content-blocked', details.url); } catch { /* The page is closing. */ }
+  });
 }
 
 function setupBlockingSettingsHandlers() {
