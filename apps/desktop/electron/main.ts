@@ -5569,9 +5569,13 @@ function setupApplicationMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** Only createWindow registers a suspension lifecycle, so popups and tool windows never match. */
+function isRegularBrowserWindow(win: BrowserWindow | null): win is BrowserWindow {
+  return !!win && !win.isDestroyed() && windowSuspensionById.has(win.id) && !privatePartitionsByWindow.has(win.id);
+}
+
 function getFirstBrowserWindow(): BrowserWindow | null {
-  return BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && !setupWindows.has(win) && !pictureInPicture?.isWindow(win.id) && !onboardingWindowIds.has(win.id) && !profilePickerWindowIds.has(win.id) && !privatePartitionsByWindow.has(win.id) && !isWebAppWindow(win.id))
-    ?? null;
+  return BrowserWindow.getAllWindows().find(isRegularBrowserWindow) ?? null;
 }
 
 function loadRendererShell(win: BrowserWindow, options?: { onboarding?: boolean; webApp?: boolean; profilePicker?: boolean; pip?: boolean }): void {
@@ -6144,17 +6148,14 @@ function routeIncomingBrowserUrl(rawUrl: string): void {
   }
 
   const focusedWindow = BrowserWindow.getFocusedWindow();
-  const focusedBrowserWindow =
-    focusedWindow && !focusedWindow.isDestroyed() && !pictureInPicture?.isWindow(focusedWindow.id) && !onboardingWindowIds.has(focusedWindow.id) && !isWebAppWindow(focusedWindow.id)
-      ? focusedWindow
-      : null;
-  const fallbackWindow = getFirstBrowserWindow();
-  const targetWindow = focusedBrowserWindow ?? fallbackWindow;
+  const targetWindow = isRegularBrowserWindow(focusedWindow) ? focusedWindow : getFirstBrowserWindow();
 
-  if (targetWindow && !targetWindow.isDestroyed()) {
+  if (targetWindow) {
+    const suspension = windowSuspensionById.get(targetWindow.id);
+    const isAsleep = suspension?.isUnloaded || suspension?.isRestoring;
     if (targetWindow.isMinimized()) targetWindow.restore();
     targetWindow.focus();
-    if (targetWindow.webContents.isLoadingMainFrame()) {
+    if (isAsleep || targetWindow.webContents.isLoadingMainFrame()) {
       enqueueIncomingBrowserUrl(normalized);
       return;
     }
