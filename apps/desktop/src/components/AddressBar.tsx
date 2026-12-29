@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useBookmarks } from '../features/bookmarks/BookmarksProvider';
+import { findBookmarkByUrl } from '../features/bookmarks/bookmarkTree';
 import DownloadButton from './DownloadButton';
 import DeviceConnectionsButton from './DeviceConnectionsButton';
 import PageZoomControl from './PageZoomControl';
@@ -39,7 +40,7 @@ import {
   getBrowserSettings,
   getSearchUrlFromInput,
 } from '../features/settings/browserSettings';
-import { markPendingHttpsUpgrade, toHttpsUrlFromHttp } from '../features/security/unsecureSitePolicy';
+import { upgradeTypedAddress } from '../features/security/unsecureSitePolicy';
 import { electron } from '../electronBridge';
 import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '../features/history/clientHistory';
 import { getAddressUrl } from '../features/history/addressInput';
@@ -410,15 +411,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     let finalUrl: string;
     const addressUrl = getAddressUrl(raw);
     if (addressUrl) {
-      if (/^http:\/\//i.test(raw)) {
-        const httpsUrl = toHttpsUrlFromHttp(raw);
-        if (httpsUrl) {
-          markPendingHttpsUpgrade(raw, httpsUrl);
-          navigate(httpsUrl);
-          return;
-        }
-      }
-      finalUrl = addressUrl;
+      finalUrl = upgradeTypedAddress(raw, addressUrl);
     } else {
       const settings = getBrowserSettings();
       finalUrl = getSearchUrlFromInput(
@@ -459,17 +452,10 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
   const canGoForward = activeTab && activeTab.historyIndex < activeTab.history.length - 1;
 
   // Check if current page is already bookmarked
-  const isCurrentPageBookmarked = activeTab ? 
-    bookmarks.some(bookmark => 
-      bookmark.type === 'bookmark' && bookmark.url === activeTab.url
-    ) : false;
-
-  const getCurrentPageBookmark = () => {
-    if (!activeTab) return null;
-    return bookmarks.find(bookmark => 
-      bookmark.type === 'bookmark' && bookmark.url === activeTab.url
-    ) || null;
-  };
+  const currentPageBookmark = useMemo(
+    () => activeUrl ? findBookmarkByUrl(bookmarks, activeUrl) : undefined, [bookmarks, activeUrl],
+  );
+  const isCurrentPageBookmarked = !!currentPageBookmark;
 
   const handleBookmarkCurrentPage = () => {
     if (!activeTab || !activeTab.url) return;
@@ -477,12 +463,9 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     // Don't allow bookmarking error pages
     if (activeTab.url.startsWith('mira://errors/')) return;
     
-    if (isCurrentPageBookmarked) {
+    if (currentPageBookmark) {
       // Remove the bookmark
-      const currentBookmark = getCurrentPageBookmark();
-      if (currentBookmark) {
-        deleteBookmark(currentBookmark.id);
-      }
+      deleteBookmark(currentPageBookmark.id);
       return;
     }
 

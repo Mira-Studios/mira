@@ -1,7 +1,9 @@
 import { setupWindows } from './setupWindow.ts';
 import { UPDATE_REPOSITORY } from './updatePolicy.ts';
+import { compareSemver } from './semver.ts';
+import { reachableBounds, type Bounds } from './windowBounds.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
-import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, type SitePermissionId } from './sitePermissionPolicy.ts';
+import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, normalizeSitePermissionOrigin, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
 import { HistoryStore } from './historyStore.ts';
 import { GettingStartedStore } from './gettingStartedStore.ts';
@@ -1465,29 +1467,6 @@ function normalizeSitePermissionSetting(value: unknown): SitePermissionSetting {
   return 'ask';
 }
 
-function normalizeSitePermissionOrigin(rawValue: string): string | null {
-  const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-
-  try {
-    const parsed = new URL(trimmed);
-    const protocol = parsed.protocol.toLowerCase();
-    if (protocol === 'http:' || protocol === 'https:') {
-      // Return just the hostname (no protocol) - includes subdomains
-      return parsed.hostname.toLowerCase();
-    }
-  } catch {
-    // If URL parsing fails, try to extract hostname directly
-    const withoutProtocol = trimmed.replace(/^https?:\/\//i, '');
-    const hostnameMatch = withoutProtocol.match(/^([^/\s:]+)/);
-    if (hostnameMatch) {
-      return hostnameMatch[1].toLowerCase();
-    }
-  }
-
-  return null;
-}
-
 function getSiteDisplayLabel(rawValue: string): string {
   const normalizedOrigin = normalizeSitePermissionOrigin(rawValue);
   if (normalizedOrigin) return normalizedOrigin;
@@ -1647,11 +1626,19 @@ async function loadPersistedSitePermissions(): Promise<void> {
   }
 }
 
+let sitePermissionWrite: Promise<unknown> = Promise.resolve();
 async function persistSitePermissions(): Promise<void> {
-  const payload: PersistedSitePermissions = {
-    origins: persistedSitePermissions,
-  };
-  await fs.writeFile(getSitePermissionsFilePath(), JSON.stringify(payload, null, 2), 'utf-8');
+  // Overlapping writes can leave an older or mixed file behind.
+  const write = sitePermissionWrite.then(async () => {
+    const payload: PersistedSitePermissions = {
+      origins: persistedSitePermissions,
+    };
+    const file = getSitePermissionsFilePath();
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(payload, null, 2), 'utf-8');
+    await fs.rename(`${file}.tmp`, file);
+  });
+  sitePermissionWrite = write.catch(() => undefined);
+  await write;
 }
 
 function normalizeAppState(value: unknown): PersistedAppState {
@@ -2141,42 +2128,6 @@ function normalizeSemver(rawVersion: string): string {
   return rawVersion.trim().replace(/^[vV]/, '');
 }
 
-function parseSemverParts(rawVersion: string): {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string | null;
-} | null {
-  const normalized = normalizeSemver(rawVersion);
-  const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
-  if (!match) return null;
-
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: match[4] ?? null,
-  };
-}
-
-function compareSemver(left: string, right: string): number {
-  const a = parseSemverParts(left);
-  const b = parseSemverParts(right);
-  if (!a && !b) return 0;
-  if (!a) return -1;
-  if (!b) return 1;
-
-  if (a.major !== b.major) return a.major > b.major ? 1 : -1;
-  if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
-  if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
-
-  if (!a.prerelease && !b.prerelease) return 0;
-  if (!a.prerelease) return 1;
-  if (!b.prerelease) return -1;
-  if (a.prerelease === b.prerelease) return 0;
-  return a.prerelease > b.prerelease ? 1 : -1;
-}
-
 function pickInstallerAsset(release: GitHubRelease): GitHubReleaseAsset | null {
   return selectUpdateAsset(release.assets ?? [], process.platform, process.arch, installedUpdateFormat());
 }
@@ -2460,9 +2411,7 @@ function setupDownloadSession(ses: Electron.Session) {
 
     // Finished
     item.once('done', (e, state) => {
-      // Clean up the map
       downloadMap.delete(downloadId);
-      downloadWindowById.delete(downloadId);
 
       if (state === 'completed') {
         sendDownloadEvent(downloadId, 'download-done', {
@@ -2475,6 +2424,8 @@ function setupDownloadSession(ses: Electron.Session) {
           error: state,
         });
       }
+      // The event above still needs the owning window.
+      downloadWindowById.delete(downloadId);
     });
 
     // Make the save dialog appear (optional)
@@ -2488,13 +2439,10 @@ function setupDownloadHandlers() {
   // Renderer wants to cancel a download
   ipcMain.handle('download-cancel', async (_, id: string) => {
     const item = downloadMap.get(id);
-    if (item && item.getState() === 'progressing') {
-      item.cancel();
-      downloadMap.delete(id);
-      downloadWindowById.delete(id);
-      return true;
-    }
-    return false;
+    if (!item) return false;
+    // Interrupted downloads can be canceled too. The done event cleans up the maps.
+    item.cancel();
+    return true;
   });
 
   // Open file/folder from renderer
@@ -2821,7 +2769,8 @@ function setupWebviewTabOpenHandler() {
         && !isAppDevToolsChord
       ) return;
 
-      event.preventDefault();
+      // Pages use Escape for their own dialogs, menus and fullscreen, so also let it through.
+      if (!isStopLoadingKey) event.preventDefault();
 
       if (isNewTabChord) {
         hostWindow.webContents.send('app-shortcut', 'new-tab');
@@ -3698,6 +3647,12 @@ function setupSessionHandlers() {
   });
 }
 
+function reachableWindowBounds(bounds: Bounds): Bounds {
+  const primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id);
+  return reachableBounds(bounds, [primary, ...others].map((display) => display.workArea));
+}
+
 function applyWindowStateFromSnapshot(
   win: BrowserWindow,
   snapshot: WindowSessionSnapshot | undefined,
@@ -3705,7 +3660,7 @@ function applyWindowStateFromSnapshot(
   if (!snapshot || win.isDestroyed()) return;
 
   if (snapshot.bounds) {
-    win.setBounds(snapshot.bounds);
+    win.setBounds(reachableWindowBounds(snapshot.bounds));
   }
   if (snapshot.isMaximized) {
     win.maximize();
@@ -5569,9 +5524,13 @@ function setupApplicationMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/** Only createWindow registers a suspension lifecycle, so popups and tool windows never match. */
+function isRegularBrowserWindow(win: BrowserWindow | null): win is BrowserWindow {
+  return !!win && !win.isDestroyed() && windowSuspensionById.has(win.id) && !privatePartitionsByWindow.has(win.id);
+}
+
 function getFirstBrowserWindow(): BrowserWindow | null {
-  return BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && !setupWindows.has(win) && !pictureInPicture?.isWindow(win.id) && !onboardingWindowIds.has(win.id) && !profilePickerWindowIds.has(win.id) && !privatePartitionsByWindow.has(win.id) && !isWebAppWindow(win.id))
-    ?? null;
+  return BrowserWindow.getAllWindows().find(isRegularBrowserWindow) ?? null;
 }
 
 function loadRendererShell(win: BrowserWindow, options?: { onboarding?: boolean; webApp?: boolean; profilePicker?: boolean; pip?: boolean }): void {
@@ -5691,7 +5650,7 @@ function createWindow(
     setupDownloadSession(privateSession);
   }
   const sourceBounds = sourceWindow && !sourceWindow.isDestroyed() ? sourceWindow.getBounds() : null;
-  const restoreBounds = restoreSnapshot?.bounds;
+  const restoreBounds = restoreSnapshot?.bounds && reachableWindowBounds(restoreSnapshot.bounds);
   const requestedBounds = options?.initialBounds;
   const win = new BrowserWindow({
     x:
@@ -6144,17 +6103,14 @@ function routeIncomingBrowserUrl(rawUrl: string): void {
   }
 
   const focusedWindow = BrowserWindow.getFocusedWindow();
-  const focusedBrowserWindow =
-    focusedWindow && !focusedWindow.isDestroyed() && !pictureInPicture?.isWindow(focusedWindow.id) && !onboardingWindowIds.has(focusedWindow.id) && !isWebAppWindow(focusedWindow.id)
-      ? focusedWindow
-      : null;
-  const fallbackWindow = getFirstBrowserWindow();
-  const targetWindow = focusedBrowserWindow ?? fallbackWindow;
+  const targetWindow = isRegularBrowserWindow(focusedWindow) ? focusedWindow : getFirstBrowserWindow();
 
-  if (targetWindow && !targetWindow.isDestroyed()) {
+  if (targetWindow) {
+    const suspension = windowSuspensionById.get(targetWindow.id);
+    const isAsleep = suspension?.isUnloaded || suspension?.isRestoring;
     if (targetWindow.isMinimized()) targetWindow.restore();
     targetWindow.focus();
-    if (targetWindow.webContents.isLoadingMainFrame()) {
+    if (isAsleep || targetWindow.webContents.isLoadingMainFrame()) {
       enqueueIncomingBrowserUrl(normalized);
       return;
     }

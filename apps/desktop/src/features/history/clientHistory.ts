@@ -1,6 +1,6 @@
 import { electron } from '../../electronBridge';
 import { BROWSER_SETTINGS_CHANGED_EVENT, BROWSER_SETTINGS_STORAGE_KEY, getBrowserSettings } from '../settings/browserSettings';
-import { pruneHistoryEntries } from '../../../electron/historyPolicy';
+import { HISTORY_TITLE_WINDOW_MS, pruneHistoryEntries } from '../../../electron/historyPolicy';
 
 export interface HistoryEntry {
   id: string;
@@ -84,7 +84,7 @@ export async function addHistoryEntry(url: string, title: string): Promise<void>
 }
 
 /**
- * Updates a stored history title for an existing URL, or creates an entry in fallback mode.
+ * Updates the title of the latest visit to a URL. Never creates an entry.
  */
 export async function updateHistoryEntryTitle(url: string, title: string): Promise<boolean> {
   if (electron?.isPrivate || getBrowserSettings().historyRetentionDays === 0) return false;
@@ -102,22 +102,9 @@ export async function updateHistoryEntryTitle(url: string, title: string): Promi
 
   const entries = loadLocal();
   const match = entries.find((entry) => entry.url === normalizedUrl);
-  if (match) {
-    if (match.title === normalizedTitle) return false;
-    match.title = normalizedTitle;
-    saveLocal(entries);
-  } else {
-    saveLocal([
-      {
-        id: crypto.randomUUID(),
-        url: normalizedUrl,
-        title: normalizedTitle,
-        visitedAt: Date.now(),
-      },
-      ...entries,
-    ]);
-  }
-
+  if (!match || match.title === normalizedTitle || Date.now() - match.visitedAt > HISTORY_TITLE_WINDOW_MS) return false;
+  match.title = normalizedTitle;
+  saveLocal(entries);
   return true;
 }
 

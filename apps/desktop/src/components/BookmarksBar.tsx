@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useBookmarks, type Bookmark } from '../features/bookmarks/BookmarksProvider';
-import { getBrowserSettings } from '../features/settings/browserSettings';
+import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../features/settings/browserSettings';
 import { electron } from '../electronBridge';
 import { ChevronRight, Folder } from 'lucide-react';
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu';
@@ -510,8 +510,8 @@ export default function BookmarksBar() {
     
     // Listen for settings changes
     const handleSettingsChange = () => syncSettings();
-    window.addEventListener('BROWSER_SETTINGS_CHANGED_EVENT', handleSettingsChange);
-    return () => window.removeEventListener('BROWSER_SETTINGS_CHANGED_EVENT', handleSettingsChange);
+    window.addEventListener(BROWSER_SETTINGS_CHANGED_EVENT, handleSettingsChange);
+    return () => window.removeEventListener(BROWSER_SETTINGS_CHANGED_EVENT, handleSettingsChange);
   }, []);
 
   useEffect(() => {

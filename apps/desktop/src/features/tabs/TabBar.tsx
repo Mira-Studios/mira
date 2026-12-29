@@ -189,7 +189,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const prevTabCountRef = useRef(tabs.length);
+  const isDraggingTabRef = useRef(false);
+  useLayoutEffect(() => { isDraggingTabRef.current = draggingTabId !== null; }, [draggingTabId]);
   const tabElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
   useLayoutEffect(() => {
     if (settledActiveId === activeId) return;
@@ -525,19 +526,14 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   }, [orientation, animationsEnabled, tabs.length]);
 
   useEffect(() => {
-    const previousCount = prevTabCountRef.current;
-    prevTabCountRef.current = tabs.length;
-    if (tabs.length <= previousCount) return;
-
-    const el = scrollRef.current;
-    if (!el) return;
-    const isVertical = orientation === 'vertical';
-    if (isVertical) {
-      el.scrollTop = el.scrollHeight;
-    } else {
-      el.scrollLeft = el.scrollWidth;
-    }
-  }, [tabs.length, orientation]);
+    // Moving the strip under a pressed pointer would shift the tab being dragged.
+    if (isDraggingTabRef.current) return;
+    const reveal = () => tabElementRefs.current[activeId]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    reveal();
+    // A new tab only has its full width after the opening animation.
+    const timer = window.setTimeout(() => { if (!isDraggingTabRef.current) reveal(); }, TAB_ENTER_EXIT_DURATION_MS + 34);
+    return () => window.clearTimeout(timer);
+  }, [activeId, orientation]);
 
   useEffect(() => {
     if (!tabMenuState) return;

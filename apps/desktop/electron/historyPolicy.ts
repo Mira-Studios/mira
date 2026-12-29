@@ -22,3 +22,6 @@ export function pruneHistoryEntries<T extends { visitedAt: number }>(
   return entries.filter(entry => entry && Number.isFinite(entry.visitedAt) && entry.visitedAt >= cutoff)
     .sort((a, b) => b.visitedAt - a.visitedAt);
 }
+
+/** Later title changes are usually counters or alerts, not the name of the visited page. */
+export const HISTORY_TITLE_WINDOW_MS = 30_000;

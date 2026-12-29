@@ -10,6 +10,19 @@
 - Updates on quit
 - Quitting while offline
 - Sleeping tab animations
+- Escape now reaches web pages
+- History shows page titles and no longer records slow pages twice
+- Downloads finish in the window that started them, and canceled downloads no longer show as errors
+- `localhost` addresses open over HTTP, and sites without working HTTPS offer HTTP
+- External links no longer open in private or popup windows
+- Keyboard scrolling on built-in pages, and Home/End in the address bar
+- The active tab scrolls into view in a crowded tab strip
+- Bookmarking a page that is already saved in a folder
+- Muted tabs stay muted when moved to another window
+- Windows no longer restore off-screen after a display is unplugged
+- Site permissions for IPv6 addresses
+- Prerelease update ordering
+- History and site permissions survive an interrupted save
 
 ## v1.3.2 - 2026-12-27
 

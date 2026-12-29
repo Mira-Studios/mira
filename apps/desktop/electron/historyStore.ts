@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
-  DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryRetentionDays, pruneHistoryEntries,
+  DEFAULT_HISTORY_RETENTION_DAYS, HISTORY_TITLE_WINDOW_MS, normalizeHistoryRetentionDays, pruneHistoryEntries,
   type HistoryRetentionDays,
 } from './historyPolicy.ts';
 
@@ -32,8 +32,10 @@ export class HistoryStore {
     return result;
   }
 
-  private async persist(): Promise<void> {
-    await fs.writeFile(this.historyPath, JSON.stringify(this.entries), 'utf8');
+  private async persist(entries = this.entries): Promise<void> {
+    // Rename a complete file into place, so an interrupted write cannot lose all history.
+    await fs.writeFile(`${this.historyPath}.tmp`, JSON.stringify(entries), 'utf8');
+    await fs.rename(`${this.historyPath}.tmp`, this.historyPath);
   }
 
   snapshot(): HistoryEntry[] {
@@ -91,7 +93,7 @@ export class HistoryStore {
         seen.add(key); return true;
       }).map(entry => ({ ...entry, id: randomUUID() }));
       const next = pruneHistoryEntries([...existing, ...added].sort((a, b) => b.visitedAt - a.visitedAt), this.retention);
-      await fs.writeFile(this.historyPath, JSON.stringify(next), 'utf8');
+      await this.persist(next);
       this.entries = next;
       const ids = new Set(added.map(entry => entry.id));
       return next.filter(entry => ids.has(entry.id)).length;
@@ -119,12 +121,9 @@ export class HistoryStore {
       if (this.retention === 0 || !url || url.startsWith('mira://') || !title || title === url) return false;
       this.entries = this.snapshot();
       const match = this.entries.find(entry => entry.url === url);
-      if (match) {
-        if (match.title === title) return false;
-        match.title = title;
-      } else {
-        this.entries.unshift({ id: randomUUID(), url, title, visitedAt: Date.now() });
-      }
+      // Only visits create entries. A late title must not bring back deleted history.
+      if (!match || match.title === title || Date.now() - match.visitedAt > HISTORY_TITLE_WINDOW_MS) return false;
+      match.title = title;
       await this.persist();
       return true;
     });

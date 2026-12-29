@@ -18,8 +18,10 @@ import {
   consumePendingHttpsUpgradeHttpUrl,
   consumeUnsecureSiteBypassOnce,
   isUnsecureSiteAllowed,
+  isHttpsUpgradeFailure,
   toHttpsUrlFromHttp,
 } from '../security/unsecureSitePolicy';
+import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
 
 interface WebviewNavigationEvent extends Event {
   url: string;
@@ -43,6 +45,8 @@ interface WebviewDidFailLoadEvent extends Event {
 
 interface WebviewPageTitleUpdatedEvent extends Event {
   title: string;
+  /** False when Chromium derived the title from the URL. */
+  explicitSet?: boolean;
 }
 
 interface WebviewPageFaviconUpdatedEvent extends Event {
@@ -186,9 +190,6 @@ const RAW_FILE_DARK_STYLE_SCRIPT_ID = 'mira-raw-file-dark-mode-style';
 const WEBVIEW_TRACKED_SRC_ATTR = 'data-mira-tracked-src';
 const WEBVIEW_TAB_ID_ATTR = 'data-mira-tab-id';
 const ERR_INTERNET_DISCONNECTED = -106;
-const ERR_CONNECTION_REFUSED = -102;
-const ERR_CONNECTION_FAILED = -104;
-const ERR_SSL_PROTOCOL_ERROR = -107;
 const DETACHED_TRANSFER_ATTACH_TIMEOUT_MS = 1500;
 
 /**
@@ -202,19 +203,6 @@ function normalizeComparableUrl(url: string): string {
   } catch {
     return trimmed;
   }
-}
-
-function isHttpsUpgradeFailure(event: WebviewDidFailLoadEvent): boolean {
-  if (
-    event.errorCode === ERR_CONNECTION_REFUSED
-    || event.errorCode === ERR_CONNECTION_FAILED
-    || event.errorCode === ERR_SSL_PROTOCOL_ERROR
-  ) {
-    return true;
-  }
-
-  const normalizedDescription = event.errorDescription.trim().toUpperCase();
-  return normalizedDescription.includes('ERR_SSL_');
 }
 
 function getTabIdForWebContentsId(webContentsId: number): string | undefined {
@@ -780,7 +768,10 @@ export default function TabView() {
       navigationUrlByTabIdRef.current[tabId] = normalizeComparableUrl(webviewEvent.url);
       webview.setAttribute(WEBVIEW_TRACKED_SRC_ATTR, normalizeComparableUrl(webviewEvent.url));
       clearPendingHttpsUpgradeForTab(tabId);
+      consumePendingHttpsUpgradeHttpUrl(webviewEvent.url);
       clearExternalErrorForTab(tabId);
+      // Record here, not in the history sync, which also runs once the page finishes loading.
+      void addHistoryEntry(webviewEvent.url, webview.getTitle?.() || webviewEvent.url).catch(() => undefined);
       void syncNativeHistory(tabId, webview, webviewEvent.url, sameDocument);
       applyRawFileDarkModeStyle(webview, shouldApplyRawFileDarkMode);
       maybeReturnFromAuthFlow(tabId, webviewEvent.url);
@@ -986,6 +977,10 @@ export default function TabView() {
   const handlePageTitleUpdated = React.useEffectEvent((tabId: string, event: Event) => {
     const webviewEvent = event as WebviewPageTitleUpdatedEvent;
     updateTabMetadata(tabId, { title: webviewEvent.title });
+    if (webviewEvent.explicitSet === false) return;
+    // Tab state can still hold the previous address here, so ask the page itself.
+    const url = webviewMap.current[tabId]?.getURL?.();
+    if (url) updateHistoryEntryTitle(url, webviewEvent.title).catch(() => undefined);
   });
 
   const handlePageFaviconUpdated = React.useEffectEvent(async (tabId: string, event: Event) => {
@@ -1761,7 +1756,7 @@ export default function TabView() {
             }}
           >
             {isEditorUrl(tab.url) ? <FileEditor key={`${tab.url}:${tab.reloadToken}`} tab={tab} active={isVisible} /> : isInternal(tab.url) ? (
-              <div className="internal-page-scroll" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              <div className="internal-page-scroll" data-active-page={isVisible || undefined} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 {renderInternal(tab.url, tab.reloadToken)}
               </div>
             ) : (
