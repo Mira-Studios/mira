@@ -39,7 +39,7 @@ import {
   getBrowserSettings,
   getSearchUrlFromInput,
 } from '../features/settings/browserSettings';
-import { markPendingHttpsUpgrade, toHttpsUrlFromHttp } from '../features/security/unsecureSitePolicy';
+import { upgradeTypedAddress } from '../features/security/unsecureSitePolicy';
 import { electron } from '../electronBridge';
 import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '../features/history/clientHistory';
 import { getAddressUrl } from '../features/history/addressInput';
@@ -410,15 +410,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     let finalUrl: string;
     const addressUrl = getAddressUrl(raw);
     if (addressUrl) {
-      if (/^http:\/\//i.test(raw)) {
-        const httpsUrl = toHttpsUrlFromHttp(raw);
-        if (httpsUrl) {
-          markPendingHttpsUpgrade(raw, httpsUrl);
-          navigate(httpsUrl);
-          return;
-        }
-      }
-      finalUrl = addressUrl;
+      finalUrl = upgradeTypedAddress(raw, addressUrl);
     } else {
       const settings = getBrowserSettings();
       finalUrl = getSearchUrlFromInput(

@@ -1947,7 +1947,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
       if (shouldUseLiveWebview) {
         try {
-          targetWebview.loadURL?.(normalizedRequestedUrl);
+          // Failures are reported through did-fail-load.
+          Promise.resolve(targetWebview.loadURL?.(normalizedRequestedUrl)).catch(() => undefined);
           return;
         } catch {
           // Fall back to state-based navigation below.
