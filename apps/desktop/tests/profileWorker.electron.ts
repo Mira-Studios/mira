@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const directory = process.env.MIRA_PROFILE_TEST_CONTROL!;
+// Suites read a reply as soon as it exists, so it must never appear half-written.
+const reply = (name: string, value: unknown) => {
+  const file = path.join(directory, name);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(value));
+  fs.renameSync(`${file}.tmp`, file);
+};
 {
   const handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (channel, listener) => handle(channel,
@@ -46,25 +52,19 @@ process.on('uncaughtException', (error) => {
   app.exit(1);
 });
 app.on('before-quit', () =>
-  fs.writeFileSync(
-    path.join(directory, `${id}-quit.json`),
-    JSON.stringify({ userData: app.getPath('userData'), argv: process.argv }),
-  ),
+  reply(`${id}-quit.json`, { userData: app.getPath('userData'), argv: process.argv }),
 );
 const requestLock = app.requestSingleInstanceLock.bind(app);
 let ownsLock = true;
 app.requestSingleInstanceLock = (...args) => {
   const result = requestLock(...args);
   ownsLock = result;
-  fs.writeFileSync(
-    path.join(directory, `${id}-lock.json`),
-    JSON.stringify({
-      result,
-      userData: app.getPath('userData'),
-      ready: app.isReady(),
-      argv: process.argv,
-    }),
-  );
+  reply(`${id}-lock.json`, {
+    result,
+    userData: app.getPath('userData'),
+    ready: app.isReady(),
+    argv: process.argv,
+  });
   return result;
 };
 const loadFile = BrowserWindow.prototype.loadFile;
@@ -86,7 +86,7 @@ async function run() {
   await import('../electron/main.ts');
   if (!ownsLock) return;
   await app.whenReady();
-  fs.writeFileSync(path.join(directory, `${id}-ready.json`), JSON.stringify({ pid: process.pid }));
+  reply(`${id}-ready.json`, { pid: process.pid });
   const poll = setInterval(async () => {
     if (executing) return;
     let command: {
@@ -235,16 +235,10 @@ async function run() {
         fs.writeFileSync(command.file!, (await win.webContents.capturePage()).toPNG());
         result = true;
       }
-      fs.writeFileSync(
-        path.join(directory, `${id}-${command.id}.json`),
-        JSON.stringify({ ok: true, result: result ?? null }),
-      );
+      reply(`${id}-${command.id}.json`, { ok: true, result: result ?? null });
       if (command.action === 'quit') app.quit();
     } catch (error) {
-      fs.writeFileSync(
-        path.join(directory, `${id}-${command.id}.json`),
-        JSON.stringify({ ok: false, error: String(error) }),
-      );
+      reply(`${id}-${command.id}.json`, { ok: false, error: String(error) });
     } finally {
       executing = false;
     }

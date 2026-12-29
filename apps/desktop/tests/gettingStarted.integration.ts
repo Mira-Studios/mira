@@ -147,7 +147,9 @@ try {
   }
   const choose = async (file: string) => {
     await command('picture', { file });
-    await evaluate(`(document.querySelector('.browser-import-page .getting-started-folder') || document.querySelector('.getting-started-folder')).click();true`);
+    const button = `(document.querySelector('.browser-import-page .getting-started-folder') || document.querySelector('.getting-started-folder'))`;
+    await until(async () => await evaluate<boolean>(`${button}?.disabled === false`), 'Browser detection finishes');
+    await evaluate(`${button}.click();true`);
     await until(async () => await evaluate<boolean>(`Array.from((document.querySelector('.browser-import-page') || document).querySelectorAll('.getting-started-profile strong')).some(item=>item.textContent===${JSON.stringify(path.basename(file))})`), 'Custom profile selected');
   };
   await choose(source); await choose(source2);

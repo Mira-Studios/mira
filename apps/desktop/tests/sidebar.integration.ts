@@ -170,6 +170,10 @@ try {
     async () => await evaluate<boolean>(`!!document.querySelector('[data-tab-id]')`),
     'Reload completes',
   );
+  // The expanding sidebar can slide under the real, resting pointer. Only simulated hovers count here.
+  await evaluate(
+    `for (const type of ['mouseover', 'mouseout']) window.addEventListener(type, event => { if (event.isTrusted) event.stopImmediatePropagation(); }, true); true`,
+  );
   await settings({
     sidebarEnabled: true,
     sidebarMode: 'collapsed',
