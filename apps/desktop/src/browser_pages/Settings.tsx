@@ -9,6 +9,7 @@ import appWordmark from '../assets/mira.png';
 import NewTabAppearanceSettings from './NewTabAppearanceSettings';
 import ProfileSettings from './ProfileSettings';
 import SidebarSettings from './SidebarSettings';
+import DownloadFolderSettings from '../features/downloads/DownloadFolderSettings';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
@@ -1260,6 +1261,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                   <button type="button" className="theme-btn theme-btn-nav settings-btn-pad" aria-label="Import browser data" onClick={() => navigate('mira://Import')}>Import</button>
                 </div>
               </SettingsGroup>}
+              {!electron?.isPrivate && !workspaceMode && <DownloadFolderSettings />}
               <SettingsGroup>
                 <div className="settings-card-header">
                   <h3 className="settings-card-title">New Tab</h3>

@@ -35,6 +35,7 @@ import os from 'node:os';
 import { isExplicitPopupRequest } from './popupPolicy.ts';
 import { setupDeviceConnections, setupDeviceSession, hasWindowDeviceActivity } from './deviceConnections.ts';
 import { setupPageZoom } from './pageZoom.ts';
+import { askWhereToSave, saveToDownloadFolder, setupDownloadFolder } from './downloadFolder.ts';
 import { createDevToolsController } from './devTools.ts';
 import { setupWebApps, isWebAppWindow, openWebAppFromArgv, queueWebAppLaunch } from './webApps.ts';
 import { WEB_APP_TITLEBAR_HEIGHT } from './webAppPolicy.ts';
@@ -2477,8 +2478,8 @@ function setupDownloadSession(ses: Electron.Session) {
       }
     });
 
-    // Make the save dialog appear (optional)
-    // item.setSaveDialogOptions({ title: 'Save file' });
+    // Without a path, Electron asks where to save the file.
+    saveToDownloadFolder(item, webContents?.id);
   });
 
 }
@@ -5048,6 +5049,7 @@ function setupWindowControlsHandlers() {
             };
 
             targetSession.on('will-download', onWillDownload);
+            askWhereToSave(target.id, url);
             setTimeout(detachListener, cleanupDelayMs);
           }
           target.downloadURL(url);
@@ -6269,6 +6271,7 @@ app.whenReady().then(async () => {
   setupPerformanceHandlers();
   setupSessionHandlers();
   setupQuickNavigate();
+  setupDownloadFolder();
   pictureInPicture = setupPictureInPicture({
     preload: path.join(__dirname, 'preload.js'), load: win => loadRendererShell(win, { pip: true }),
     hostFor: getHostWindowForContents, privateHost: host => privatePartitionsByWindow.has(host.id),
