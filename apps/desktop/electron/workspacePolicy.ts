@@ -36,6 +36,7 @@ export const WORKSPACE_SETTING_KEYS = [
   'tabSleepValue',
   'tabSleepUnit',
   'tabSleepMode',
+  'awakeSites',
   'suspendMinimizedWindows',
   'pipOnTabSwitch',
   'pipOnWindowHidden',

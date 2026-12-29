@@ -12,6 +12,7 @@ import SidebarSettings from './SidebarSettings';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
+import AwakeSitesSetting from '../features/tabs/AwakeSitesSetting';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
@@ -1401,6 +1402,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     <option value="discard">Discard (save more memory)</option>
                   </select>
                 </div>
+                <AwakeSitesSetting />
               </SettingsGroup>
 
               <SettingsGroup>

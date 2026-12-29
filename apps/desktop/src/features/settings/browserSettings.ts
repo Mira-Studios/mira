@@ -2,6 +2,7 @@ import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
 import { workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
+import { normalizeAwakeSites } from '../tabs/awakeSites';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryRetentionDays, pruneHistoryEntries } from '../../../electron/historyPolicy';
@@ -80,6 +81,7 @@ export type BrowserSettings = {
   tabSleepValue: number;
   tabSleepUnit: TabSleepUnit;
   tabSleepMode: TabSleepMode;
+  awakeSites: string[];
   suspendMinimizedWindows: boolean;
   pipOnTabSwitch: boolean;
   pipOnWindowHidden: boolean;
@@ -137,6 +139,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   tabSleepValue: 3,
   tabSleepUnit: 'minutes',
   tabSleepMode: 'freeze',
+  awakeSites: [],
   suspendMinimizedWindows: false,
   pipOnTabSwitch: true,
   pipOnWindowHidden: true,
@@ -525,6 +528,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     tabSleepValue: normalizeTabSleepValue(candidate.tabSleepValue),
     tabSleepUnit: normalizeTabSleepUnit(candidate.tabSleepUnit),
     tabSleepMode: normalizeTabSleepMode(candidate.tabSleepMode),
+    awakeSites: normalizeAwakeSites(candidate.awakeSites),
     suspendMinimizedWindows: candidate.suspendMinimizedWindows === true,
     minimizedWindowSleepValue:
       typeof candidate.minimizedWindowSleepValue === 'number' && Number.isFinite(candidate.minimizedWindowSleepValue)
