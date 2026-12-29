@@ -6,6 +6,8 @@ import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.t
 import { HistoryStore } from './historyStore.ts';
 import { GettingStartedStore } from './gettingStartedStore.ts';
 import { GETTING_STARTED_STEPS, guideFinished } from './gettingStartedPolicy.ts';
+import { BlockRules, parseBlockRule } from './blockRules.ts';
+import { AdBlockLists } from './adBlockLists.ts';
 import { setupBrowserImport } from './browserImport.ts';
 import { setupOpenTabHandlers } from './openTabHandlers.ts';
 import { normalizeTabGroup, orderGroupedTabs, TAB_GROUP_COLORS, type TabGroup } from './tabGroups.ts';
@@ -241,6 +243,8 @@ interface DetachedWindowDragSession {
 interface PersistedAppState {
   onboardingCompleted?: boolean;
   youtubeAdBetaEnabled?: boolean;
+  adBlockEnabled?: boolean;
+  trackerBlockEnabled?: boolean;
 }
 
 type SitePermissionSetting = 'allow' | 'ask' | 'block';
@@ -375,7 +379,7 @@ const pendingClosedWindowCleanupTimers = new Map<number, NodeJS.Timeout>();
 const onboardingWindowIds = new Set<number>();
 const profilePickerWindowIds = new Set<number>();
 let isQuitting = false;
-let adBlockEnabled = true;
+let adBlockEnabled = false;
 let youtubeAdBetaEnabled = false;
 let trackerBlockEnabled = false;
 let quitOnLastWindowClose = false;
@@ -399,9 +403,6 @@ let onboardingCompleted = false;
 let appStateWrite = Promise.resolve();
 const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases?per_page=40`;
 const isPortableBuild = process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
-const AD_BLOCK_CACHE_FILE = 'adblock-hosts-v1.txt';
-const AD_BLOCK_FETCH_TIMEOUT_MS = 15000;
-const AD_BLOCK_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const TRACKER_BLOCK_LOCAL_FILE = path.join('src', 'assets', 'trackers.txt');
 
 const DEFAULT_BLOCKED_AD_HOSTS = [
@@ -449,52 +450,8 @@ const DEFAULT_BLOCKED_TRACKER_HOSTS = [
   'branch.io',
   'app.adjust.com',
 ];
-let blockedTrackerRules = new Set<string>(DEFAULT_BLOCKED_TRACKER_HOSTS);
-const AD_BLOCK_LIST_URLS = [
-  'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
-  'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/light.txt',
-];
-let blockedAdRules = new Set<string>(DEFAULT_BLOCKED_AD_HOSTS);
-
-interface BlockRuleIndex {
-  hosts: Set<string>;
-  hostPaths: Map<string, string[]>;
-}
-
-/**
- * Splits blocking rules into host-only and host+path indexes for fast matching.
- */
-function buildBlockRuleIndex(rules: Set<string>): BlockRuleIndex {
-  const hosts = new Set<string>();
-  const hostPaths = new Map<string, string[]>();
-
-  for (const rule of rules) {
-    const slashIndex = rule.indexOf('/');
-    if (slashIndex === -1) {
-      hosts.add(rule);
-      continue;
-    }
-
-    const host = rule.slice(0, slashIndex);
-    const rulePath = rule.slice(slashIndex);
-    if (!host || !rulePath || rulePath === '/') {
-      if (host) hosts.add(host);
-      continue;
-    }
-
-    const existing = hostPaths.get(host);
-    if (existing) {
-      existing.push(rulePath);
-    } else {
-      hostPaths.set(host, [rulePath]);
-    }
-  }
-
-  return { hosts, hostPaths };
-}
-
-let blockedTrackerRuleIndex = buildBlockRuleIndex(blockedTrackerRules);
-let blockedAdRuleIndex = buildBlockRuleIndex(blockedAdRules);
+let trackerRules = BlockRules.from(DEFAULT_BLOCKED_TRACKER_HOSTS);
+const adBlockLists = new AdBlockLists(app.getPath('userData'), DEFAULT_BLOCKED_AD_HOSTS);
 
 interface WindowTitleBarOverlayState {
   color: string;
@@ -633,208 +590,34 @@ function getPageSaveDefaultFileName(target: WebContents): string {
   return 'page.html';
 }
 
-function getAdBlockCachePath(): string {
-  return path.join(app.getPath('userData'), AD_BLOCK_CACHE_FILE);
-}
-
 function getBundledTrackerListPath(): string {
   return path.join(app.getAppPath(), TRACKER_BLOCK_LOCAL_FILE);
-}
-
-function isValidHostnameToken(token: string): boolean {
-  if (!token.includes('.')) return false;
-  if (!/^[a-z0-9.-]+$/.test(token)) return false;
-  if (token.startsWith('.') || token.endsWith('.')) return false;
-  if (token.includes('..')) return false;
-  return true;
-}
-
-function normalizeBlockedHostToken(token: string): string | null {
-  const normalized = token.trim().toLowerCase().replace(/\.$/, '');
-  if (!normalized) return null;
-  if (normalized === 'localhost' || normalized === 'local') return null;
-  if (!isValidHostnameToken(normalized)) return null;
-  return normalized;
-}
-
-function normalizeBlockedRuleToken(token: string): string | null {
-  const trimmedToken = token.trim();
-  if (!trimmedToken) return null;
-
-  if (/^https?:\/\//i.test(trimmedToken)) {
-    try {
-      const parsed = new URL(trimmedToken);
-      const host = normalizeBlockedHostToken(parsed.hostname);
-      if (!host) return null;
-      const rulePath = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname.toLowerCase() : '';
-      return rulePath ? `${host}${rulePath}` : host;
-    } catch {
-      return null;
-    }
-  }
-
-  const normalizedToken = trimmedToken.toLowerCase();
-
-  const slashIndex = normalizedToken.indexOf('/');
-  const rawHost = slashIndex === -1 ? normalizedToken : normalizedToken.slice(0, slashIndex);
-  const normalizedHost = normalizeBlockedHostToken(rawHost);
-  if (!normalizedHost) return null;
-
-  if (slashIndex === -1) return normalizedHost;
-
-  const rawPath = normalizedToken.slice(slashIndex);
-  const normalizedPath = `/${rawPath.replace(/^\/+/, '')}`;
-  if (normalizedPath === '/') return normalizedHost;
-  return `${normalizedHost}${normalizedPath}`;
-}
-
-function extractRuleFromBlocklistLine(line: string): string | null {
-  const withoutComment = line.split('#', 1)[0]?.trim() ?? '';
-  if (!withoutComment) return null;
-  if (withoutComment.startsWith('!')) return null;
-
-  const parts = withoutComment.split(/\s+/).filter(Boolean);
-  if (!parts.length) return null;
-
-  const first = parts[0].toLowerCase();
-  const hostToken =
-    first === '0.0.0.0' ||
-    first === '127.0.0.1' ||
-    first === '::' ||
-    first === '::1' ||
-    first === '0:0:0:0:0:0:0:1'
-      ? parts[1]
-      : parts[0];
-  if (!hostToken) return null;
-
-  return normalizeBlockedRuleToken(hostToken);
-}
-
-function parseRulesFromBlocklist(raw: string): Set<string> {
-  const parsed = new Set<string>();
-
-  for (const line of raw.split(/\r?\n/)) {
-    const rule = extractRuleFromBlocklistLine(line);
-    if (rule) parsed.add(rule);
-  }
-
-  return parsed;
-}
-
-async function fetchTextWithTimeout(url: string, timeoutMs: number): Promise<string> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} while fetching ${url}`);
-    }
-    return await response.text();
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-async function loadCachedAdBlockHosts(): Promise<void> {
-  try {
-    const raw = await fs.readFile(getAdBlockCachePath(), 'utf-8');
-    const cachedHosts = parseRulesFromBlocklist(raw);
-    if (!cachedHosts.size) return;
-
-    blockedAdRules = new Set([...DEFAULT_BLOCKED_AD_HOSTS, ...cachedHosts]);
-    blockedAdRuleIndex = buildBlockRuleIndex(blockedAdRules);
-  } catch {
-    // No cache yet.
-  }
 }
 
 async function loadBundledTrackerBlockHosts(): Promise<void> {
   try {
     const raw = await fs.readFile(getBundledTrackerListPath(), 'utf-8');
-    const parsedHosts = parseRulesFromBlocklist(raw);
-    if (!parsedHosts.size) return;
-
-    blockedTrackerRules = new Set([...DEFAULT_BLOCKED_TRACKER_HOSTS, ...parsedHosts]);
-    blockedTrackerRuleIndex = buildBlockRuleIndex(blockedTrackerRules);
+    trackerRules = BlockRules.from([
+      ...DEFAULT_BLOCKED_TRACKER_HOSTS,
+      ...raw.split('\n').flatMap((line) => parseBlockRule(line) ?? []),
+    ]);
   } catch {
     // Missing local tracker list should not disable default tracker blocking.
   }
 }
 
-async function refreshAdBlockHostsFromLists(): Promise<void> {
-  const downloadedHosts = new Set<string>();
-
-  for (const listUrl of AD_BLOCK_LIST_URLS) {
-    try {
-      const listText = await fetchTextWithTimeout(listUrl, AD_BLOCK_FETCH_TIMEOUT_MS);
-      const parsedHosts = parseRulesFromBlocklist(listText);
-      for (const host of parsedHosts) {
-        downloadedHosts.add(host);
-      }
-    } catch {
-      // Ignore single-list failures and continue with remaining lists.
-    }
-  }
-
-  if (!downloadedHosts.size) return;
-
-  blockedAdRules = new Set([...DEFAULT_BLOCKED_AD_HOSTS, ...downloadedHosts]);
-  blockedAdRuleIndex = buildBlockRuleIndex(blockedAdRules);
+function shouldBlockRequest(details: Electron.OnBeforeRequestListenerDetails): boolean {
+  if ((!adBlockEnabled && !trackerBlockEnabled) || details.resourceType === 'mainFrame') return false;
   try {
-    await fs.writeFile(getAdBlockCachePath(), Array.from(downloadedHosts).join('\n'), 'utf-8');
-  } catch {
-    // Cache write failures should not disable blocking.
-  }
-}
-
-function scheduleAdBlockListRefresh(): void {
-  void refreshAdBlockHostsFromLists();
-  const interval = setInterval(() => {
-    void refreshAdBlockHostsFromLists();
-  }, AD_BLOCK_REFRESH_INTERVAL_MS);
-  interval.unref();
-}
-
-function isBlockedByRules(hostname: string, pathname: string, index: BlockRuleIndex): boolean {
-  const normalizedPathname = pathname.toLowerCase() || '/';
-  let candidate = hostname;
-  while (candidate) {
-    if (index.hosts.has(candidate)) return true;
-
-    const pathRules = index.hostPaths.get(candidate);
-    if (pathRules) {
-      for (const pathRule of pathRules) {
-        if (
-          normalizedPathname === pathRule ||
-          normalizedPathname.startsWith(pathRule + '/') ||
-          normalizedPathname.startsWith(pathRule + '?') ||
-          normalizedPathname.startsWith(pathRule + '#')
-        ) return true;
-      }
-    }
-
-    const nextDot = candidate.indexOf('.');
-    if (nextDot === -1) return false;
-    candidate = candidate.slice(nextDot + 1);
-  }
-  return false;
-}
-
-function shouldBlockRequest(url: string, resourceType: string): boolean {
-  if (resourceType === 'mainFrame') return false;
-
-  try {
-    const parsed = new URL(url);
-    const protocol = parsed.protocol.toLowerCase();
-    if (protocol !== 'http:' && protocol !== 'https:') return false;
-
-    const host = parsed.hostname.toLowerCase();
-    const pathname = parsed.pathname.toLowerCase();
+    const { protocol, hostname, pathname } = new URL(details.url);
+    if (!/^(?:https?|wss?):$/.test(protocol)) return false;
+    let pageHost = '';
+    try { pageHost = new URL(details.webContents?.getURL() ?? '').hostname; } catch { /* No page yet. */ }
     // Do not cancel Google Video streams based on ad telemetry tokens. Aborting
     // those media requests can strand the player before it switches to content.
-    const adBlocked = adBlockEnabled && isBlockedByRules(host, pathname, blockedAdRuleIndex);
-    const trackerBlocked = trackerBlockEnabled && isBlockedByRules(host, pathname, blockedTrackerRuleIndex);
-    return adBlocked || trackerBlocked;
+    const target = [hostname.toLowerCase(), pathname.toLowerCase(), pageHost.toLowerCase()] as const;
+    return (adBlockEnabled && adBlockLists.rules.matches(...target))
+      || (trackerBlockEnabled && trackerRules.matches(...target));
   } catch {
     return false;
   }
@@ -1660,6 +1443,8 @@ function normalizeAppState(value: unknown): PersistedAppState {
   return {
     onboardingCompleted: candidate.onboardingCompleted === true,
     youtubeAdBetaEnabled: candidate.youtubeAdBetaEnabled === true,
+    adBlockEnabled: candidate.adBlockEnabled === true,
+    trackerBlockEnabled: candidate.trackerBlockEnabled === true,
   };
 }
 
@@ -1670,6 +1455,9 @@ async function loadPersistedAppState(): Promise<void> {
     const normalized = normalizeAppState(parsed);
     onboardingCompleted = normalized.onboardingCompleted === true;
     youtubeAdBetaEnabled = normalized.youtubeAdBetaEnabled === true;
+    // Restored tabs load before the browser shell sends its preferences.
+    adBlockEnabled = normalized.adBlockEnabled === true;
+    trackerBlockEnabled = normalized.trackerBlockEnabled === true;
   } catch {
     onboardingCompleted = false;
     youtubeAdBetaEnabled = false;
@@ -1680,6 +1468,8 @@ async function persistAppState(): Promise<void> {
   const payload: PersistedAppState = {
     onboardingCompleted,
     youtubeAdBetaEnabled,
+    adBlockEnabled,
+    trackerBlockEnabled,
   };
   // Preserve the latest preference when multiple windows update it together.
   appStateWrite = appStateWrite.catch(() => undefined).then(() =>
@@ -4019,7 +3809,7 @@ function toggleWindowDevTools(win: BrowserWindow): boolean {
 function setupAdBlocker(ses: Electron.Session = session.defaultSession) {
   registerYoutubeAdPreload(ses);
   ses.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: shouldBlockRequest(details.url, details.resourceType) });
+    callback({ cancel: shouldBlockRequest(details) });
   });
 
 }
@@ -4045,7 +3835,11 @@ function setupBlockingSettingsHandlers() {
     return true;
   });
   ipcMain.handle('settings-set-ad-block-enabled', async (_, enabled: unknown) => {
-    adBlockEnabled = enabled !== false;
+    const next = enabled !== false;
+    if (adBlockEnabled !== next) {
+      adBlockEnabled = next;
+      await Promise.all([adBlockLists.setEnabled(next), persistAppState().catch(() => undefined)]);
+    }
     return adBlockEnabled;
   });
 
@@ -4063,7 +3857,11 @@ function setupBlockingSettingsHandlers() {
   });
 
   ipcMain.handle('settings-set-tracker-block-enabled', async (_, enabled: unknown) => {
-    trackerBlockEnabled = enabled !== false;
+    const next = enabled !== false;
+    if (trackerBlockEnabled !== next) {
+      trackerBlockEnabled = next;
+      await persistAppState().catch(() => undefined);
+    }
     return trackerBlockEnabled;
   });
 
@@ -6255,9 +6053,9 @@ app.whenReady().then(async () => {
     void historyStore.list().then(broadcastHistoryChange).catch(() => undefined);
   }, 60_000);
   historyExpiryTimer.unref();
-  await loadCachedAdBlockHosts().catch(() => undefined);
   await loadBundledTrackerBlockHosts().catch(() => undefined);
   await loadPersistedAppState().catch(() => undefined);
+  await adBlockLists.setEnabled(adBlockEnabled);
   await loadPersistedSitePermissions().catch(() => undefined);
   await loadPersistedSessionSnapshot().catch(() => undefined);
   await loadRecentlyClosed();
@@ -6302,7 +6100,8 @@ app.whenReady().then(async () => {
   setupApplicationMenu();
   setupMacDockMenu();
   setupWindowsJumpList();
-  scheduleAdBlockListRefresh();
+  // Replaced by the compact rule cache.
+  void fs.rm(path.join(app.getPath('userData'), 'adblock-hosts-v1.txt'), { force: true }).catch(() => undefined);
   setupDownloadHandlers();
 
   await setupWebApps({
