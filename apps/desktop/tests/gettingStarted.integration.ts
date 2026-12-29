@@ -212,7 +212,12 @@ try {
   await until(async () => await evaluate<boolean>(`!!document.querySelector('.getting-started-layout')`), 'Reload resumes layout progress');
   await atLayout('bookmarks');
   assert.equal(await evaluate<string>(`document.querySelector('input[name="setup-bookmarks"]:checked').value`), 'sidebar', 'Saved layout survives reload');
-  for (let i = 0; i < 10 && await evaluate<boolean>(`!!document.querySelector('.getting-started-layout')`); i++) await footerButton('Continue');
+  // Check and click together: the last layout page can close in between.
+  for (let i = 0; i < 10 && await evaluate<boolean>(`(() => {
+    if (!document.querySelector('.getting-started-layout')) return false;
+    Array.from(document.querySelectorAll('.getting-started-footer button')).find(button => button.textContent === 'Continue')?.click();
+    return true;
+  })()`); i++);
   await until(async () => await evaluate<boolean>(`document.querySelector('.getting-started h1')?.textContent==='Make Mira your default'`), 'Default browser follows layout');
   await footerButton('Back');
   await until(async () => await evaluate<boolean>(`!!document.querySelector('.getting-started-layout')`), 'Default browser can go back to layout');
