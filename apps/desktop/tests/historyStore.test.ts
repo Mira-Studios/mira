@@ -84,3 +84,18 @@ test('forever survives restart and internal pages are not added by the store', a
   assert.equal(await restarted.add({ url: 'mira://Settings' }), false);
   assert.equal(await restarted.updateTitle({ url: 'mira://Settings', title: 'Settings' }), false);
 });
+
+test('titles update the latest visit without bringing back deleted entries', async t => {
+  const { directory, store } = await fixture(t, []);
+  await store.add({ url: 'https://example.com', title: 'https://example.com' });
+  assert.equal(await store.updateTitle({ url: 'https://example.com', title: 'Example' }), true);
+  assert.equal((await store.list())[0].title, 'Example');
+  await store.clear();
+  assert.equal(await store.updateTitle({ url: 'https://example.com', title: 'Late' }), false);
+  assert.deepEqual(await store.list(), []);
+  await fs.writeFile(path.join(directory, 'history.json'), JSON.stringify([entry(1)]));
+  const restarted = new HistoryStore(directory);
+  await restarted.load();
+  assert.equal(await restarted.updateTitle({ url: entry(1).url, title: '(3) Inbox' }), false);
+  assert.deepEqual((await fs.readdir(directory)).filter(name => name.endsWith('.tmp')), []);
+});

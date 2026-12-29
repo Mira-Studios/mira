@@ -12,7 +12,7 @@ import {
   getTabSleepAfterMs,
   type StartupRestoreBehavior,
 } from '../settings/browserSettings';
-import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
+import { addHistoryEntry } from '../history/clientHistory';
 import { useBookmarks } from '../bookmarks/BookmarksProvider';
 import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
@@ -1144,7 +1144,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       const normalized = normalizeTabNavigationUrl(targetUrl);
       if (!normalized) return;
 
-      if (!normalized.startsWith('mira://')) {
+      // In Mira itself, the webview records a visit once the page has actually opened.
+      if (!electron?.ipcRenderer && !normalized.startsWith('mira://')) {
         addHistoryEntry(normalized, normalized).catch(() => undefined);
       }
 
@@ -1851,7 +1852,6 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
   const updateTabMetadata = useCallback(
     (id: string, metadata: { title?: string; favicon?: string | null }) => {
-      const historyTitleUpdates: Array<{ url: string; title: string }> = [];
       setTabs((currentTabs) => {
         let changed = false;
         const nextTabs = currentTabs.map((tab) => {
@@ -1864,9 +1864,6 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
             const normalizedTitle = metadata.title.trim();
             if (normalizedTitle) {
               nextTitle = normalizedTitle;
-              if (!tab.url.startsWith('mira://') && normalizedTitle !== tab.url) {
-                historyTitleUpdates.push({ url: tab.url, title: normalizedTitle });
-              }
             }
           }
 
@@ -1888,18 +1885,12 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
         return changed ? nextTabs : currentTabs;
       });
-      for (const update of historyTitleUpdates) {
-        updateHistoryEntryTitle(update.url, update.title).catch(() => undefined);
-      }
     },
     [],
   );
 
   const syncNavigationHistory = useCallback((id: string, history: string[], index: number, offset: number, metadata: NavigationMetadata = {}) => {
     if (!history.length || index < 0 || index >= history.length) return;
-    if (!history[index].startsWith('mira://')) {
-      void addHistoryEntry(history[index], metadata.title?.trim() || history[index]).catch(() => undefined);
-    }
     setTabs((current) => current.map((tab) => {
       if (tab.id !== id) return tab;
       let end = offset;
