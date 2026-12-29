@@ -14,7 +14,6 @@ import { useBookmarks } from '../bookmarks/BookmarksProvider';
 import {
   getBrowserSettings,
   getSearchUrlFromInput,
-  saveBrowserSettings,
   type BrowserSettings,
 } from '../settings/browserSettings';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';

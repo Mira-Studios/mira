@@ -258,7 +258,7 @@ function Sheet({
         useNativeDriver: false,
       }).start();
     }
-  }, [visible]);
+  }, [visible, animatedHeight]);
 
   // Enable/disable content scroll based on state
   useEffect(() => {
@@ -274,7 +274,7 @@ function Sheet({
         useNativeDriver: false,
       }).start();
     }
-  }, [menuState, visible]);
+  }, [menuState, visible, animatedHeight]);
 
 
   const onTouchStart = (e: { nativeEvent: { pageY: number } }) => {
