@@ -12,6 +12,7 @@ import WorkspaceEditor from './components/WorkspaceEditor';
 import QuickNavigateEditor from './components/QuickNavigateEditor';
 import PictureInPicture from './components/PictureInPicture';
 import FindBar from './components/FindBar';
+import LinkPreview from './components/LinkPreview';
 import TopBar from './components/TopBar';
 import RestoreTabsPrompt from './components/RestoreTabsPrompt';
 import SiteInteractionPrompts from './components/SiteInteractionPrompts';
@@ -518,6 +519,7 @@ function Browser() {
           <FindBar open={findBarOpen} focusToken={findBarFocusToken} onClose={closeFindBar} />
           <div style={{ flex: 1, minHeight: 0, display: 'flex', position: 'relative' }}>
             <TabView />
+            <LinkPreview activeId={activeId} />
             <GitRepositoryDock />
             <DevToolsDock />
             <SiteInteractionPrompts scope={{ tabId: activeId, webContentsId: getWebContentsIdForTab(activeId) }} />

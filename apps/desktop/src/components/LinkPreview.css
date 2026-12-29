@@ -1,0 +1,15 @@
+.link-preview.theme-panel {
+  position: fixed;
+  z-index: 50;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  overflow: hidden;
+  border-width: 1px 1px 0 0;
+  border-radius: 0 8px 0 0;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
