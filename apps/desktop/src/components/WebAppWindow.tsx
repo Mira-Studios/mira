@@ -4,6 +4,7 @@ import { electron } from '../electronBridge';
 import type { WebAppWindowInfo } from '../../electron/webAppPolicy';
 import WebAppTitleBar from './WebAppTitleBar';
 import SiteInteractionPrompts from './SiteInteractionPrompts';
+import PasswordPrompts from '../features/passwords/PasswordPrompts';
 import DownloadProvider from '../features/downloads/DownloadProvider';
 import DownloadButton from './DownloadButton';
 import DevToolsDock from './DevToolsDock';
@@ -347,6 +348,7 @@ function AppContent({ item }: { item: WebAppWindowInfo }) {
           </div>
         </div>
       )}
+      <PasswordPrompts singlePage />
       <SiteInteractionPrompts />
     </div>
   );

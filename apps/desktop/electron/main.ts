@@ -30,6 +30,7 @@ import type {
   WebContents,
 } from 'electron';
 import { appendFileSync, promises as fs, readFileSync, statSync, writeFileSync } from 'fs';
+import { setupPasswords } from './passwords.ts';
 import { SessionStore } from './sessionStore.ts';
 import os from 'node:os';
 import { isExplicitPopupRequest } from './popupPolicy.ts';
@@ -6286,6 +6287,7 @@ app.whenReady().then(async () => {
     if ((!isMacOS || quitOnLastWindowClose) && remainingWindows.length === 0) await runCloseAutoUpdate();
   });
   profileHandlers = setupProfiles(profileContext, () => { createWindow(); }, isPrivateContents);
+  setupPasswords({ hostFor: getHostWindowForContents, isPrivate: isPrivateContents });
   setupDeviceConnections(getHostWindowForContents);
   setupPageZoom(getHostWindowForContents, (host) => activeWebContentsByWindow.get(host.id));
   setupSitePermissionHandlers();

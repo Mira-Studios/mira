@@ -68,6 +68,9 @@ When adding or changing any feature (including New Tab cards):
   keep distinct IDs for permission types Electron adds; never share new grants
   through the legacy `unknown` permission. Routine copy and first-party persistent
   storage requests resolve silently unless explicitly blocked for the site.
+- Saved passwords live in `passwords.v1.json`, encrypted with `safeStorage`. Decide which
+  site a form belongs to from the frame's origin in the main process, never from page input.
+  Pages, lists and prompts never receive a password; send one only after the user picks it.
 - Site permissions, passkeys, page dialogs, and editor save prompts belong to
   their source tab. Route site requests by guest WebContents ID and editor
   requests by tab ID. Hide them immediately on tab switches without answering
