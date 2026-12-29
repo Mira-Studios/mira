@@ -1,5 +1,6 @@
 import { setupWindows } from './setupWindow.ts';
 import { UPDATE_REPOSITORY } from './updatePolicy.ts';
+import { reachableBounds, type Bounds } from './windowBounds.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
 import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
@@ -3698,6 +3699,12 @@ function setupSessionHandlers() {
   });
 }
 
+function reachableWindowBounds(bounds: Bounds): Bounds {
+  const primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id);
+  return reachableBounds(bounds, [primary, ...others].map((display) => display.workArea));
+}
+
 function applyWindowStateFromSnapshot(
   win: BrowserWindow,
   snapshot: WindowSessionSnapshot | undefined,
@@ -3705,7 +3712,7 @@ function applyWindowStateFromSnapshot(
   if (!snapshot || win.isDestroyed()) return;
 
   if (snapshot.bounds) {
-    win.setBounds(snapshot.bounds);
+    win.setBounds(reachableWindowBounds(snapshot.bounds));
   }
   if (snapshot.isMaximized) {
     win.maximize();
@@ -5691,7 +5698,7 @@ function createWindow(
     setupDownloadSession(privateSession);
   }
   const sourceBounds = sourceWindow && !sourceWindow.isDestroyed() ? sourceWindow.getBounds() : null;
-  const restoreBounds = restoreSnapshot?.bounds;
+  const restoreBounds = restoreSnapshot?.bounds && reachableWindowBounds(restoreSnapshot.bounds);
   const requestedBounds = options?.initialBounds;
   const win = new BrowserWindow({
     x:
