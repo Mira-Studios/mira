@@ -1745,6 +1745,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
             title: tabToMove.title,
             favicon: tabToMove.favicon,
             isPinned: tabToMove.isPinned,
+            isMuted: tabToMove.isMuted,
             group: tabToMove.group,
             history: [...tabToMove.history],
             historyIndex: tabToMove.historyIndex,
