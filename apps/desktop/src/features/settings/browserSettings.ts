@@ -101,6 +101,7 @@ export type BrowserSettings = {
   verticalTabsAddressBarInTopBar: boolean;
   addressBarPosition: AddressBarPosition;
   searchEngine: SearchEngine;
+  searchSuggestions: boolean;
   searchEngineShortcutsEnabled: boolean;
   searchEngineShortcutPrefix: string;
   searchEngineShortcutChars: SearchEngineShortcutChars;
@@ -158,6 +159,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   verticalTabsAddressBarInTopBar: true,
   addressBarPosition: 'topbar',
   searchEngine: 'google',
+  searchSuggestions: false,
   searchEngineShortcutsEnabled: false,
   searchEngineShortcutPrefix: DEFAULT_SEARCH_ENGINE_SHORTCUT_PREFIX,
   searchEngineShortcutChars: DEFAULT_SEARCH_ENGINE_SHORTCUT_CHARS,
@@ -556,6 +558,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
         ? candidate.verticalTabsAddressBarInTopBar
         : DEFAULT_BROWSER_SETTINGS.verticalTabsAddressBarInTopBar,
     searchEngine: normalizeSearchEngine(candidate.searchEngine),
+    searchSuggestions: candidate.searchSuggestions === true,
     searchEngineShortcutsEnabled: normalizeSearchEngineShortcutsEnabled(
       candidate.searchEngineShortcutsEnabled,
     ),

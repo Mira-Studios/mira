@@ -2,6 +2,7 @@
 export const WORKSPACE_SETTING_KEYS = [
   'newTabPage',
   'searchEngine',
+  'searchSuggestions',
   'searchEngineShortcutsEnabled',
   'searchEngineShortcutPrefix',
   'searchEngineShortcutChars',
