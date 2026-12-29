@@ -14,6 +14,7 @@ import {
 } from '../settings/browserSettings';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
 import { useBookmarks } from '../bookmarks/BookmarksProvider';
+import { findBookmarkByUrl } from '../bookmarks/bookmarkTree';
 import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
@@ -1432,19 +1433,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       return;
     }
     
-    // Check if already bookmarked using the context's bookmarks
-    const isBookmarked = bookmarks.some((bookmark) => 
-      bookmark.type === 'bookmark' && bookmark.url === activeTab.url
-    );
-    
-    if (isBookmarked) {
-      // Remove bookmark
-      const existingBookmark = bookmarks.find((bookmark) => 
-        bookmark.type === 'bookmark' && bookmark.url === activeTab.url
-      );
-      if (existingBookmark) {
-        deleteBookmark(existingBookmark.id);
-      }
+    const existingBookmark = findBookmarkByUrl(bookmarks, activeTab.url);
+    if (existingBookmark) {
+      void deleteBookmark(existingBookmark.id);
     } else {
       // Add bookmark using context method
       addBookmark({
@@ -1456,22 +1447,13 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   };
 
   const bookmarkAllTabs = () => {
-    tabs.forEach(tab => {
-      if (tab.url && !tab.url.startsWith('mira://errors/')) {
-        // Check if already bookmarked
-        const isBookmarked = bookmarks.some((bookmark) => 
-          bookmark.type === 'bookmark' && bookmark.url === tab.url
-        );
-        
-        if (!isBookmarked) {
-          addBookmark({
-            title: tab.title || tab.url,
-            type: 'bookmark',
-            url: tab.url,
-          });
-        }
-      }
-    });
+    const added = new Set<string>();
+    for (const tab of tabs) {
+      if (!tab.url || tab.url.startsWith('mira://errors/') || added.has(tab.url)
+        || findBookmarkByUrl(bookmarks, tab.url)) continue;
+      added.add(tab.url);
+      addBookmark({ title: tab.title || tab.url, type: 'bookmark', url: tab.url });
+    }
   };
 
   const closeWindow = useCallback(async () => {
