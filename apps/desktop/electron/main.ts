@@ -1,7 +1,7 @@
 import { setupWindows } from './setupWindow.ts';
 import { UPDATE_REPOSITORY } from './updatePolicy.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
-import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, type SitePermissionId } from './sitePermissionPolicy.ts';
+import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, normalizeSitePermissionOrigin, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
 import { HistoryStore } from './historyStore.ts';
 import { GettingStartedStore } from './gettingStartedStore.ts';
@@ -1463,29 +1463,6 @@ function normalizeSitePermissionSetting(value: unknown): SitePermissionSetting {
     return value;
   }
   return 'ask';
-}
-
-function normalizeSitePermissionOrigin(rawValue: string): string | null {
-  const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-
-  try {
-    const parsed = new URL(trimmed);
-    const protocol = parsed.protocol.toLowerCase();
-    if (protocol === 'http:' || protocol === 'https:') {
-      // Return just the hostname (no protocol) - includes subdomains
-      return parsed.hostname.toLowerCase();
-    }
-  } catch {
-    // If URL parsing fails, try to extract hostname directly
-    const withoutProtocol = trimmed.replace(/^https?:\/\//i, '');
-    const hostnameMatch = withoutProtocol.match(/^([^/\s:]+)/);
-    if (hostnameMatch) {
-      return hostnameMatch[1].toLowerCase();
-    }
-  }
-
-  return null;
 }
 
 function getSiteDisplayLabel(rawValue: string): string {
