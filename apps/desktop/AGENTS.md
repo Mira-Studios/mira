@@ -63,6 +63,8 @@ When adding or changing any feature (including New Tab cards):
   `src/features/storage/collectionStorage.ts` for their versioned storage keys.
   Missing workspace collections start empty; never seed them from profile data.
   Keep cached Quick Navigate icons with the collection, including private storage.
+- Mira's own settings share the default session with websites. Clear site data per web
+  origin through `electron/siteStorage.ts`; never call `clearStorageData()` for the whole session.
 - Permission IDs, names, and defaults belong in `electron/sitePermissionPolicy.ts`.
   Settings use the same catalog. Keep clipboard reads separate from writes, and
   keep distinct IDs for permission types Electron adds; never share new grants

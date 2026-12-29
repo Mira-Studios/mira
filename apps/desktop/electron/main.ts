@@ -31,6 +31,7 @@ import type {
 } from 'electron';
 import { appendFileSync, promises as fs, readFileSync, statSync, writeFileSync } from 'fs';
 import { SessionStore } from './sessionStore.ts';
+import { deleteSiteData, listSiteData } from './siteStorage.ts';
 import os from 'node:os';
 import { isExplicitPopupRequest } from './popupPolicy.ts';
 import { setupDeviceConnections, setupDeviceSession, hasWindowDeviceActivity } from './deviceConnections.ts';
@@ -3350,79 +3351,34 @@ function setupSitePermissionHandlers() {
     return { ok: true };
   });
 
-  // Cookie management handlers
-  ipcMain.handle('cookies-get-all', async (event) => {
+  const sessionOfWindow = (contents: WebContents) => {
+    const privatePartition = privatePartitionsByWindow.get(BrowserWindow.fromWebContents(contents)?.id ?? -1);
+    return privatePartition ? session.fromPartition(privatePartition) : session.defaultSession;
+  };
+
+  ipcMain.handle('site-data-list', async (event) => {
     try {
-      const privatePartition = privatePartitionsByWindow.get(BrowserWindow.fromWebContents(event.sender)?.id ?? -1);
-      const ses = privatePartition ? session.fromPartition(privatePartition) : session.defaultSession;
-      const cookies = await ses.cookies.get({});
-      
-      // Group cookies by origin
-      const originsMap = new Map<string, { origin: string; siteLabel: string; cookieCount: number }>();
-      
-      for (const cookie of cookies) {
-        const domain = cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain;
-        const origin = domain.toLowerCase();
-        
-        if (!originsMap.has(origin)) {
-          originsMap.set(origin, {
-            origin,
-            siteLabel: getSiteDisplayLabel(origin),
-            cookieCount: 0,
-          });
-        }
-        
-        const entry = originsMap.get(origin)!;
-        entry.cookieCount++;
-      }
-      
-      return {
-        ok: true,
-        origins: Array.from(originsMap.values()).sort((a, b) => a.origin.localeCompare(b.origin)),
-      };
+      const sites = await listSiteData(sessionOfWindow(event.sender), event.sender);
+      return { ok: true, sites: sites.map((site) => ({ ...site, siteLabel: getSiteDisplayLabel(site.origin) })) };
     } catch {
-      return { ok: false, origins: [] };
+      return { ok: false, sites: [] };
     }
   });
 
-  ipcMain.handle('cookies-delete', async (event, payload: unknown) => {
-    if (!isObjectRecord(payload)) return { ok: false };
-
-    const origin = typeof payload.origin === 'string' ? payload.origin.trim() : '';
+  ipcMain.handle('site-data-delete', async (event, payload: unknown) => {
+    const origin = isObjectRecord(payload) && typeof payload.origin === 'string' ? payload.origin.trim() : '';
     if (!origin) return { ok: false };
-
     try {
-      const privatePartition = privatePartitionsByWindow.get(BrowserWindow.fromWebContents(event.sender)?.id ?? -1);
-      const ses = privatePartition ? session.fromPartition(privatePartition) : session.defaultSession;
-      const cookies = await ses.cookies.get({});
-      
-      // Delete cookies matching the origin
-      for (const cookie of cookies) {
-        const domain = cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain;
-        if (domain.toLowerCase() === origin.toLowerCase()) {
-          const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
-          await ses.cookies.remove(url, cookie.name);
-        }
-      }
-      
+      await deleteSiteData(sessionOfWindow(event.sender), event.sender, origin);
       return { ok: true };
     } catch {
       return { ok: false };
     }
   });
 
-  ipcMain.handle('cookies-delete-all', async (event) => {
+  ipcMain.handle('site-data-delete-all', async (event) => {
     try {
-      const privatePartition = privatePartitionsByWindow.get(BrowserWindow.fromWebContents(event.sender)?.id ?? -1);
-      const ses = privatePartition ? session.fromPartition(privatePartition) : session.defaultSession;
-      const cookies = await ses.cookies.get({});
-      
-      // Delete all cookies
-      for (const cookie of cookies) {
-        const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
-        await ses.cookies.remove(url, cookie.name);
-      }
-      
+      await deleteSiteData(sessionOfWindow(event.sender), event.sender);
       return { ok: true };
     } catch {
       return { ok: false };

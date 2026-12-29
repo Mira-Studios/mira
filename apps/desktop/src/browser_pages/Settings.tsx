@@ -120,6 +120,17 @@ type SetDefaultBrowserResponse = {
 
 type SettingsSectionId = 'general' | 'search' | 'appearance' | 'layout' | 'profiles' | 'workspaces' | 'workspace' | 'privacy-security' | 'app' | 'dev';
 
+function describeSiteData({ cookieCount, storageBytes }: { cookieCount: number; storageBytes: number }): string {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let size = storageBytes;
+  let unit = 0;
+  for (; size >= 1000 && unit < units.length - 1; unit++) size /= 1000;
+  return [
+    cookieCount ? `${cookieCount} cookie${cookieCount === 1 ? '' : 's'}` : '',
+    storageBytes ? `${size.toFixed(size < 10 && unit ? 1 : 0)} ${units[unit]}` : '',
+  ].filter(Boolean).join(', ');
+}
+
 type PrivacySecuritySubsection = 'site-permissions' | 'cookies';
 
 const SETTINGS_SECTION_ICONS = {
@@ -408,6 +419,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     origin: string;
     siteLabel: string;
     cookieCount: number;
+    storageBytes: number;
   }>>([]);
   const [isLoadingCookies, setIsLoadingCookies] = useState(false);
   const [cookiesStatus, setCookiesStatus] = useState('');
@@ -487,7 +499,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
 
   const loadCookies = useCallback(async () => {
     if (!electron?.ipcRenderer) {
-      setCookiesStatus('Cookie management is only available in the desktop app.');
+      setCookiesStatus('Site data is only available in the desktop app.');
       return;
     }
 
@@ -496,20 +508,21 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     try {
       const response = await electron.ipcRenderer.invoke<{
         ok: boolean;
-        origins?: Array<{
+        sites?: Array<{
           origin: string;
           siteLabel: string;
           cookieCount: number;
+          storageBytes: number;
         }>;
-      }>('cookies-get-all');
+      }>('site-data-list');
 
-      if (response.ok && response.origins) {
-        setCookiesData(response.origins);
+      if (response.ok && response.sites) {
+        setCookiesData(response.sites);
       } else {
-        setCookiesStatus('Could not load cookies.');
+        setCookiesStatus('Could not load site data.');
       }
     } catch {
-      setCookiesStatus('Failed to load cookies.');
+      setCookiesStatus('Could not load site data.');
     } finally {
       setIsLoadingCookies(false);
     }
@@ -520,7 +533,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
 
     try {
       const response = await electron.ipcRenderer.invoke<{ ok: boolean }>(
-        'cookies-delete',
+        'site-data-delete',
         { origin }
       );
 
@@ -529,21 +542,21 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
         setCookiesData((current) => current.filter((site) => site.origin !== origin));
       }
     } catch {
-      setCookiesStatus('Failed to delete cookies.');
+      setCookiesStatus('Could not delete site data.');
     }
   };
 
   const deleteAllCookies = async () => {
-    if (!electron?.ipcRenderer || !await confirmDialog({ title: 'Clear all cookies?', message: 'You may be signed out of websites.', confirmLabel: 'Clear all' })) return;
+    if (!electron?.ipcRenderer || !await confirmDialog({ title: 'Clear all site data?', message: 'This deletes cookies and everything websites have stored. You may be signed out, and offline data will be lost.', confirmLabel: 'Clear all' })) return;
     setIsLoadingCookies(true);
     setCookiesStatus('');
     try {
-      const response = await electron.ipcRenderer.invoke<{ ok: boolean }>('cookies-delete-all');
+      const response = await electron.ipcRenderer.invoke<{ ok: boolean }>('site-data-delete-all');
       if (!response.ok) throw new Error('Clear failed');
       setCookiesData([]);
-      setCookiesStatus('Cookies cleared.');
+      setCookiesStatus('Site data cleared.');
     } catch {
-      setCookiesStatus('Could not clear cookies.');
+      setCookiesStatus('Could not clear site data.');
     } finally {
       setIsLoadingCookies(false);
     }
@@ -2083,7 +2096,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                   </SettingsGroup>
                   <SettingsGroup>
                     <div className="settings-card-header privacy-group-heading">
-                      <h3 className="settings-card-title">Stored cookies</h3>
+                      <h3 className="settings-card-title">Stored site data</h3>
                       <div className="privacy-toolbar">
                         <button type="button" className="theme-btn theme-btn-nav privacy-action" onClick={loadCookies} disabled={isLoadingCookies} title="Refresh site data" aria-label="Refresh site data"><RefreshCw size={15} /></button>
                         <button type="button" className="theme-btn theme-btn-nav privacy-action" onClick={() => { void deleteAllCookies(); }} disabled={isLoadingCookies || !cookiesData.length}>Clear all</button>
@@ -2091,14 +2104,14 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     </div>
                     {(cookiesData.length > 0 || cookiesFilter) && <div className="privacy-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search stored site data" placeholder="Search sites" value={cookiesFilter} onChange={(event) => setCookiesFilter(event.target.value)} /></div>}
                     {isLoadingCookies && <p className="privacy-empty" role="status">Loading site data…</p>}
-                    {!isLoadingCookies && filteredCookieSites.length === 0 && !cookiesStatus && <p className="privacy-empty">{cookiesFilter ? 'No matching sites.' : 'No stored cookies.'}</p>}
+                    {!isLoadingCookies && filteredCookieSites.length === 0 && !cookiesStatus && <p className="privacy-empty">{cookiesFilter ? 'No matching sites.' : 'No stored site data.'}</p>}
                     <div className="privacy-site-list">
                       {filteredCookieSites.map((site) => (
                         <div className="privacy-site-row" key={site.origin}>
                           <Cookie size={18} className="privacy-site-icon" aria-hidden="true" />
                           <span className="privacy-site-name">{site.siteLabel}</span>
-                          <span className="privacy-site-count">{site.cookieCount} cookie{site.cookieCount === 1 ? '' : 's'}</span>
-                          <button type="button" className="theme-btn theme-btn-nav privacy-action" aria-label={`Delete cookies for ${site.siteLabel}`} title={`Delete cookies for ${site.siteLabel}`} onClick={() => { void deleteSiteCookies(site.origin); }}><Trash2 size={15} /></button>
+                          <span className="privacy-site-count">{describeSiteData(site)}</span>
+                          <button type="button" className="theme-btn theme-btn-nav privacy-action" aria-label={`Delete data for ${site.siteLabel}`} title={`Delete data for ${site.siteLabel}`} onClick={() => { void deleteSiteCookies(site.origin); }}><Trash2 size={15} /></button>
                         </div>
                       ))}
                     </div>
