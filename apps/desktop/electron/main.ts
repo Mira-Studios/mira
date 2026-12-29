@@ -2324,6 +2324,14 @@ function getComparableProcessMemoryKb(memory: Record<string, unknown>): number |
   return workingSetKb;
 }
 
+function cookieHost(cookie: Electron.Cookie): string {
+  return (cookie.domain ?? '').replace(/^\./, '').toLowerCase();
+}
+
+function removeCookie(ses: Electron.Session, cookie: Electron.Cookie): Promise<void> {
+  return ses.cookies.remove(`http${cookie.secure ? 's' : ''}://${cookieHost(cookie)}${cookie.path ?? '/'}`, cookie.name);
+}
+
 function setupPerformanceHandlers() {
   ipcMain.handle('perf-memory-snapshot', async () => {
     try {
@@ -2332,7 +2340,7 @@ function setupPerformanceHandlers() {
 
       for (const metric of metrics) {
         if (typeof metric.memory !== 'object' || metric.memory === null) continue;
-        const memory = metric.memory as Record<string, unknown>;
+        const memory = metric.memory as unknown as Record<string, unknown>;
         const comparableKb = getComparableProcessMemoryKb(memory);
         if (comparableKb !== null) {
           totalComparableKb += comparableKb;
@@ -2418,10 +2426,11 @@ function setupDownloadSession(ses: Electron.Session) {
   };
 
   // Every download gets a UUID so the renderer can track it
-  ses.on('will-download', (event, item, webContents) => {
+  ses.on('will-download', (_event, item, webContents) => {
     const downloadId = uuidv4(); // unique id for this download
     const filename = item.getFilename();
-    const sourceWindow = getHostWindowForContents(webContents ?? event.sender);
+    // Downloads the app starts itself have no page.
+    const sourceWindow = webContents ? getHostWindowForContents(webContents) : null;
 
     // Store the download item so we can cancel it later
     downloadMap.set(downloadId, item);
@@ -2439,7 +2448,7 @@ function setupDownloadSession(ses: Electron.Session) {
       filename,
       totalBytes: item.getTotalBytes(),
       },
-      webContents ?? event.sender,
+      webContents,
     );
 
     // Progress updates
@@ -2459,7 +2468,7 @@ function setupDownloadSession(ses: Electron.Session) {
     });
 
     // Finished
-    item.once('done', (e, state) => {
+    item.once('done', (_event, state) => {
       // Clean up the map
       downloadMap.delete(downloadId);
       downloadWindowById.delete(downloadId);
@@ -2597,12 +2606,10 @@ function setupWebviewTabOpenHandler() {
         });
       });
     }
-    if (contents.getType() !== 'devtools') {
-      const currentUserAgent = contents.getUserAgent();
-      const sanitized = buildMiraUserAgent(currentUserAgent);
-      if (sanitized && sanitized !== currentUserAgent) {
-        contents.setUserAgent(sanitized);
-      }
+    const currentUserAgent = contents.getUserAgent();
+    const sanitized = buildMiraUserAgent(currentUserAgent);
+    if (sanitized && sanitized !== currentUserAgent) {
+      contents.setUserAgent(sanitized);
     }
 
     if (contents.getType() === 'window') {
@@ -3361,8 +3368,7 @@ function setupSitePermissionHandlers() {
       const originsMap = new Map<string, { origin: string; siteLabel: string; cookieCount: number }>();
       
       for (const cookie of cookies) {
-        const domain = cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain;
-        const origin = domain.toLowerCase();
+        const origin = cookieHost(cookie);
         
         if (!originsMap.has(origin)) {
           originsMap.set(origin, {
@@ -3398,11 +3404,7 @@ function setupSitePermissionHandlers() {
       
       // Delete cookies matching the origin
       for (const cookie of cookies) {
-        const domain = cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain;
-        if (domain.toLowerCase() === origin.toLowerCase()) {
-          const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
-          await ses.cookies.remove(url, cookie.name);
-        }
+        if (cookieHost(cookie) === origin.toLowerCase()) await removeCookie(ses, cookie);
       }
       
       return { ok: true };
@@ -3419,8 +3421,7 @@ function setupSitePermissionHandlers() {
       
       // Delete all cookies
       for (const cookie of cookies) {
-        const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
-        await ses.cookies.remove(url, cookie.name);
+        await removeCookie(ses, cookie);
       }
       
       return { ok: true };
@@ -4196,8 +4197,8 @@ function setupWindowControlsHandlers() {
         // window maximized or overwrite its restored bounds with fullscreen dimensions.
         const exitState = (eventName: 'leave-full-screen' | 'unmaximize', change: () => void) =>
           new Promise<void>((resolve) => {
-            const done = () => { sourceWindow.off(eventName, done); sourceWindow.off('closed', done); resolve(); };
-            sourceWindow.once(eventName, done);
+            const done = () => { sourceWindow.off(eventName as 'unmaximize', done); sourceWindow.off('closed', done); resolve(); };
+            sourceWindow.once(eventName as 'unmaximize', done);
             sourceWindow.once('closed', done);
             change();
           });
@@ -5158,10 +5159,8 @@ function setupWindowControlsHandlers() {
   setupGitRepositories(win => privatePartitionsByWindow.has(win.id));
   ipcMain.handle('dialog-open-file-url', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const result = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, {
-      title: 'Open File',
-      properties: ['openFile'],
-    });
+    const options: Electron.OpenDialogOptions = { title: 'Open File', properties: ['openFile'] };
+    const result = await (win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
     if (result.canceled || !result.filePaths[0]) return '';
     return pathToFileURL(result.filePaths[0]).toString();
   });
@@ -5425,7 +5424,7 @@ function setupMacDockMenu() {
       click: () => createWindow(),
     },
   ]);
-  app.dock.setMenu(dockMenu);
+  app.dock?.setMenu(dockMenu);
 }
 
 function setupWindowsJumpList() {
@@ -5459,25 +5458,22 @@ function setupWindowsJumpList() {
 }
 
 function setupApplicationMenu() {
-  const template = [
-    ...(isMacOS
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              { role: 'about' },
-              { type: 'separator' },
-              { role: 'services' },
-              { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
-              { type: 'separator' },
-              { role: 'quit' },
-            ],
-          },
-        ]
-      : []),
+  const appMenu: MenuItemConstructorOptions = {
+    label: app.name,
+    submenu: [
+      { role: 'about' },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' },
+    ],
+  };
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMacOS ? [appMenu] : []),
     {
       label: 'File',
       submenu: [

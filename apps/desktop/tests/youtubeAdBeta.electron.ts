@@ -137,7 +137,8 @@ async function run() {
     assert.deepEqual(preloadErrors, [], 'Sandboxed document-start preload runs without errors');
 
     for (const frame of contents.mainFrame.framesInSubtree) {
-      const initial = await frame.executeJavaScript('({ player: window.earlyPlayerSnapshot, legacy: window.earlyLegacySnapshot, data: window.earlyInitialDataSnapshot, installed: !!window.__miraYoutubeAdBeta })');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const initial: any = await frame.executeJavaScript('({ player: window.earlyPlayerSnapshot, legacy: window.earlyLegacySnapshot, data: window.earlyInitialDataSnapshot, installed: !!window.__miraYoutubeAdBeta })');
       assert.equal(initial.installed, true, `Helper installed before page scripts in ${frame.url}; requests: ${settingRequests.join(', ')}`);
       assertPlayerClean(initial.player, 'Document-start player');
       assertPlayerClean(initial.legacy, 'Legacy initial player config');

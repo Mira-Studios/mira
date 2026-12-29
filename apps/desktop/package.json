@@ -21,6 +21,7 @@
     "build:portable": "vite build && electron-builder --publish never --win portable --config.compression=store",
     "build:nsis": "vite build && electron-builder --publish never --win nsis",
     "lint": "eslint .",
+    "typecheck": "tsc -b",
     "test:youtube-ads": "electron tests/youtubeAdBeta.electron.ts",
     "test:devtools": "electron tests/devTools.electron.ts",
     "test:file-editors": "electron tests/fileEditors.electron.ts",
