@@ -1,7 +1,7 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
 import { workspaceSettings } from '../../../electron/workspacePolicy';
-import { normalizeLightSites } from '../../../electron/darkPagesPolicy';
+import { normalizeLightSites, normalizeTime, type DarkPagesWhen } from '../../../electron/darkPagesPolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
@@ -76,6 +76,9 @@ export type BrowserSettings = {
   backgroundImagePositionY: number;
   rawFileDarkModeEnabled: boolean;
   darkPages: boolean;
+  darkPagesWhen: DarkPagesWhen;
+  darkPagesFrom: string;
+  darkPagesTo: string;
   lightSites: string[];
   animationsEnabled: boolean;
   nativeTextFieldContextMenu: boolean;
@@ -135,6 +138,9 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   backgroundImagePositionY: 50,
   rawFileDarkModeEnabled: true,
   darkPages: false,
+  darkPagesWhen: 'always',
+  darkPagesFrom: '20:00',
+  darkPagesTo: '07:00',
   lightSites: [],
   animationsEnabled: false,
   nativeTextFieldContextMenu: true,
@@ -523,6 +529,9 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
       ? Math.min(100, Math.max(0, candidate.backgroundImagePositionY)) : 50,
     rawFileDarkModeEnabled: normalizeRawFileDarkModeEnabled(candidate.rawFileDarkModeEnabled),
     darkPages: candidate.darkPages === true,
+    darkPagesWhen: candidate.darkPagesWhen === 'evening' || candidate.darkPagesWhen === 'system' ? candidate.darkPagesWhen : 'always',
+    darkPagesFrom: normalizeTime(candidate.darkPagesFrom, DEFAULT_BROWSER_SETTINGS.darkPagesFrom),
+    darkPagesTo: normalizeTime(candidate.darkPagesTo, DEFAULT_BROWSER_SETTINGS.darkPagesTo),
     lightSites: normalizeLightSites(candidate.lightSites),
     animationsEnabled: normalizeAnimationsEnabled(candidate.animationsEnabled),
     nativeTextFieldContextMenu: normalizeNativeTextFieldContextMenu(
