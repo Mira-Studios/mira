@@ -162,44 +162,35 @@ function MenuButtonWithGesture({
   onPress: () => void;
   children: React.ReactNode;
 }) {
-  const [isDragging, setIsDragging] = useState(false);
   const dragStartY = useRef(0);
-
-  const handlePress = () => {
-    if (!isDragging) {
-      onPress();
-    }
-  };
+  const openedBySwipe = useRef(false);
 
   const onTouchStart = (e: { nativeEvent: { pageY: number } }) => {
-    setIsDragging(true);
     dragStartY.current = e.nativeEvent.pageY;
+    openedBySwipe.current = false;
   };
 
   const onTouchMove = (e: { nativeEvent: { touches: Array<{ pageY: number }> } }) => {
-    if (!isDragging) return;
-    
+    if (openedBySwipe.current) return;
+
     const touch = e.nativeEvent.touches[0];
-    const pageY = touch?.pageY ?? 0;
+    const pageY = touch?.pageY ?? dragStartY.current;
     const delta = dragStartY.current - pageY; // positive = swiping up
-    
+
     // If swiping up significantly, trigger the menu open
     if (delta > 20) {
-      setIsDragging(false);
+      openedBySwipe.current = true;
       onPress();
     }
-  };
-
-  const onTouchEnd = () => {
-    setIsDragging(false);
   };
 
   return (
     <Pressable
-      onPress={handlePress}
+      onPress={() => {
+        if (!openedBySwipe.current) onPress();
+      }}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
       style={({ pressed }) => ({
         opacity: pressed ? 0.7 : 1,
         padding: 8,
