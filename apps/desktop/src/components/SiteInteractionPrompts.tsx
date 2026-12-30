@@ -16,6 +16,7 @@ type Request = {
   message: string;
   defaultValue: string;
   intent: 'get' | 'create';
+  unresponsive?: boolean;
   app?: boolean;
   title?: string;
   confirmLabel?: string;
@@ -51,7 +52,9 @@ function Interaction({
     : request.app
       ? (request.title ?? 'Mira')
       : leave
-        ? 'Leave site?'
+        ? request.unresponsive
+          ? 'Page isn’t responding'
+          : 'Leave site?'
         : passkey
           ? request.intent === 'create'
             ? 'Create a passkey?'
@@ -168,7 +171,7 @@ function Interaction({
               onClick={() => respond(false)}
             >
               {request.cancelLabel ??
-                (leave ? 'Stay' : passkey && !request.connecting ? 'Not now' : 'Cancel')}
+                (leave ? (request.unresponsive ? 'Wait' : 'Stay') : passkey && !request.connecting ? 'Not now' : 'Cancel')}
             </button>
           )}
           {request.phoneAvailable && (
@@ -184,7 +187,9 @@ function Interaction({
             >
               {request.confirmLabel ??
                 (leave
-                  ? 'Leave'
+                  ? request.unresponsive
+                    ? 'Close'
+                    : 'Leave'
                   : passkey
                     ? electron?.isMacOS && !request.phoneAvailable
                       ? 'Security key'
