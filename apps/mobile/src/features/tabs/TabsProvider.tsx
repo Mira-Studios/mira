@@ -18,6 +18,7 @@ import {
   type BrowserSettings,
 } from '../settings/browserSettings';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
+import { getUnsecureSiteUrl, isHttpAllowed, upgradeToHttps } from '../security/httpAccess';
 import type { Tab } from './types';
 
 const SESSION_STORAGE_KEY = 'mira.mobile.session.tabs.v1';
@@ -384,7 +385,10 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
     (url?: string, options?: { activate?: boolean; toIndex?: number }) => {
       const settings = getBrowserSettings();
       const requestedUrl = url?.trim() ? url : settings.newTabPage;
-      const resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
+      let resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
+      if (resolvedUrl.startsWith('http://') && !isHttpAllowed(resolvedUrl)) {
+        resolvedUrl = upgradeToHttps(resolvedUrl);
+      }
       const tab = createInitialTab(resolvedUrl);
 
       setTabs((previous) => {
@@ -529,8 +533,8 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
         nextUrl = mailtoInternalUrl;
       }
 
-      if (nextUrl.startsWith('http://') && !options?.fromWebView) {
-        nextUrl = `mira://errors/unsecure-site?url=${encodeURIComponent(nextUrl)}`;
+      if (nextUrl.startsWith('http://') && !options?.fromWebView && !isHttpAllowed(nextUrl)) {
+        nextUrl = getUnsecureSiteUrl(nextUrl);
       }
 
       setTabs((previous) =>
