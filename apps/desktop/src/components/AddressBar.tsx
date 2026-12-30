@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import {
   Bookmark,
   AppWindow,
+  Calculator,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -43,7 +44,7 @@ import { markPendingHttpsUpgrade, toHttpsUrlFromHttp } from '../features/securit
 import { electron } from '../electronBridge';
 import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '../features/history/clientHistory';
 import { getAddressUrl } from '../features/history/addressInput';
-import { getAddressSuggestions, type AddressSuggestion } from '../features/history/addressSuggestions';
+import { getAddressAnswer, getAddressSuggestions, type AddressSuggestion } from '../features/history/addressSuggestions';
 import type { OpenTab } from '../../electron/openTabs';
 import { isEditorUrl, saveEditor } from '../features/editor/editorLifecycle';
 import FileTypeIcon from '../features/tabs/FileTypeIcon';
@@ -207,11 +208,16 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     () => getAddressSuggestions(input, bookmarks, historyEntries, [...tabs, ...otherWindowTabs], activeId),
     [input, bookmarks, historyEntries, tabs, otherWindowTabs, activeId],
   );
+  // The answer row is shown first but never becomes the default: Enter, Tab and the existing indexes use suggestions.
+  const rows = useMemo(() => {
+    const answer = getAddressAnswer(input);
+    return answer ? [answer, ...suggestions] : suggestions;
+  }, [input, suggestions]);
   const suggestionsOpen = addressFocused && !suggestionsDismissed && suggestions.length > 0;
-  const selectedIndex = selectedSuggestion < suggestions.length ? selectedSuggestion : -1;
+  const selectedIndex = selectedSuggestion < rows.length ? selectedSuggestion : -1;
   const suggestionsRequest = useMemo(
-    () => suggestionsOpen ? { requestId: 'address-suggestions', items: suggestions } : null,
-    [suggestionsOpen, suggestions],
+    () => suggestionsOpen ? { requestId: 'address-suggestions', items: rows } : null,
+    [suggestionsOpen, rows],
   );
   const {
     displayed: displayedSuggestions,
@@ -438,6 +444,10 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     setInput(suggestion.value);
     setSuggestionsDismissed(true);
     setSelectedSuggestion(-1);
+    if (suggestion.kind === 'answer') {
+      void navigator.clipboard.writeText(suggestion.value).catch(() => undefined);
+      return;
+    }
     if (suggestion.kind === 'tab' && suggestion.windowId !== undefined) {
       const sourceTabId = activeId;
       void electron?.ipcRenderer.invoke<boolean>('open-tabs-activate', {
@@ -920,8 +930,8 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
               setSuggestionsDismissed(false);
               setSelectedSuggestion(
                 !suggestionsOpen || selectedIndex < 0
-                  ? e.key === 'ArrowDown' ? 0 : suggestions.length - 1
-                  : (selectedIndex + (e.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length,
+                  ? e.key === 'ArrowDown' ? 0 : rows.length - 1
+                  : (selectedIndex + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length,
               );
               return;
             }
@@ -934,7 +944,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
             }
             if (e.key === 'Tab' && !e.shiftKey && suggestionsOpen) {
               e.preventDefault();
-              const suggestion = suggestions[selectedIndex >= 0 ? selectedIndex : 0];
+              const suggestion = selectedIndex >= 0 ? rows[selectedIndex] : suggestions[0];
               completedSuggestionRef.current = suggestion;
               setInput(suggestion.value);
               setSuggestionsDismissed(true);
@@ -943,7 +953,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
             }
             if (e.key !== 'Enter') return;
             e.preventDefault();
-            const suggestion = suggestionsOpen && selectedIndex >= 0 ? suggestions[selectedIndex]
+            const suggestion = suggestionsOpen && selectedIndex >= 0 ? rows[selectedIndex]
               : completedSuggestionRef.current?.value === input ? completedSuggestionRef.current : null;
             if (suggestion) selectSuggestion(suggestion);
             else go();
@@ -979,7 +989,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
           >
             <div ref={suggestionsItemsRef} className="address-suggestions-items">
             {displayedSuggestions.items.map((suggestion, index) => {
-              const Icon = suggestion.kind === 'tab' ? AppWindow : suggestion.kind === 'bookmark' ? Bookmark : suggestion.kind === 'history' ? History : suggestion.kind === 'navigation' ? Globe : Search;
+              const Icon = suggestion.kind === 'tab' ? AppWindow : suggestion.kind === 'bookmark' ? Bookmark : suggestion.kind === 'history' ? History : suggestion.kind === 'navigation' ? Globe : suggestion.kind === 'answer' ? Calculator : Search;
               return (
                 <div
                   key={`${suggestion.kind}-${suggestion.value}`}
@@ -997,6 +1007,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
                     {(suggestion.kind === 'tab' || suggestion.kind === 'bookmark' || suggestion.kind === 'history') && suggestion.title !== suggestion.value && <span className="address-suggestion-url">{suggestion.value}</span>}
                   </span>
                   {suggestion.kind === 'tab' && <span className="address-suggestion-action">Switch to tab</span>}
+                  {suggestion.kind === 'answer' && <span className="address-suggestion-action">Copy</span>}
                 </div>
               );
             })}
