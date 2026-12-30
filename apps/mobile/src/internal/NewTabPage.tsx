@@ -3,6 +3,8 @@ import { Animated, Image, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BrowserSettings } from '../features/settings/browserSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
+import SuggestionList from '../features/search/SuggestionList';
+import { useSearchSuggestions } from '../features/search/useSearchSuggestions';
 import type { MobileTheme } from './shared';
 
 const miraLogo = require('../assets/mira_logo.png');
@@ -15,10 +17,17 @@ export default function NewTabPage({
   theme: MobileTheme;
   settings: BrowserSettings;
 }) {
-  const { navigate } = useTabs();
+  const { activeTab, navigate } = useTabs();
   const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
   const [showBranding, setShowBranding] = useState(true);
   const [showIntro, setShowIntro] = useState(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const suggestions = useSearchSuggestions(query, focused, activeTab?.isPrivate ?? false);
+
+  useEffect(() => {
+    setFocused(false);
+  }, [activeTab?.id]);
 
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const logoTranslateY = useRef(new Animated.Value(10)).current;
@@ -114,7 +123,17 @@ export default function NewTabPage({
       </View>
       <TextInput
         value={query}
-        onChangeText={setQuery}
+        onChangeText={(text) => {
+          setQuery(text);
+          setFocused(true);
+        }}
+        onFocus={() => {
+          clearTimeout(blurTimerRef.current);
+          setFocused(true);
+        }}
+        onBlur={() => {
+          blurTimerRef.current = setTimeout(() => setFocused(false), 200);
+        }}
         placeholder="Search anything..."
         placeholderTextColor={theme.colors.textDim}
         style={{
@@ -132,9 +151,20 @@ export default function NewTabPage({
         autoCapitalize="none"
         autoCorrect={false}
         onSubmitEditing={() => {
+          setFocused(false);
           if (query.trim()) navigate(query.trim());
         }}
       />
+      <View style={{ width: '100%', maxWidth: 400, marginTop: 8 }}>
+        <SuggestionList
+          theme={theme}
+          rows={focused ? suggestions : []}
+          onChoose={(value) => {
+            setFocused(false);
+            navigate(value);
+          }}
+        />
+      </View>
     </View>
   );
 }

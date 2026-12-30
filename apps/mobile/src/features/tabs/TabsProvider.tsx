@@ -133,6 +133,14 @@ function isLikelyUrlInput(value: string): boolean {
   return normalized.includes('.');
 }
 
+export function isAddressInput(input: string): boolean {
+  const normalized = input.trim();
+  return isInternal(normalized)
+    || normalized.toLowerCase().startsWith('about:')
+    || /^[a-z][a-z0-9+.-]*:/i.test(normalized)
+    || isLikelyUrlInput(normalized);
+}
+
 function normalizeUserInputToUrl(input: string, settings: BrowserSettings): string {
   const normalized = input.trim();
   if (!normalized) return settings.newTabPage;

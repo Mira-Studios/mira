@@ -6,6 +6,7 @@ export type FrozenTabState = {
 
 export type Tab = {
   id: string;
+  isPrivate?: boolean;
   url: string;
   title: string;
   favicon?: string;
