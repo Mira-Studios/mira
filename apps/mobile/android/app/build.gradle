@@ -112,6 +112,8 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    // WebView profiles for private tabs, in the version react-native-webview uses
+    implementation("androidx.webkit:webkit:1.14.0")
 
     if (false) {
         implementation("com.facebook.react:hermes-android")

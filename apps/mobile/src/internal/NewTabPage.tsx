@@ -15,7 +15,7 @@ export default function NewTabPage({
   theme: MobileTheme;
   settings: BrowserSettings;
 }) {
-  const { navigate } = useTabs();
+  const { activeTab, navigate } = useTabs();
   const [query, setQuery] = useState('');
   const [showBranding, setShowBranding] = useState(true);
   const [showIntro, setShowIntro] = useState(false);
@@ -135,6 +135,12 @@ export default function NewTabPage({
           if (query.trim()) navigate(query.trim());
         }}
       />
+      {activeTab?.isPrivate && (
+        <Text style={{ marginTop: 16, maxWidth: 400, textAlign: 'center', color: theme.colors.textMuted }}>
+          This tab is private. Mira does not save its history, and its cookies are deleted when you close
+          all private tabs.
+        </Text>
+      )}
     </View>
   );
 }
