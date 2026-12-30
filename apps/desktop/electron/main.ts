@@ -3,6 +3,7 @@ import { UPDATE_REPOSITORY } from './updatePolicy.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
 import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
+import { normalizePinnedSites, normalizeRemovedSites, topSites } from './topSites.ts';
 import { HistoryStore } from './historyStore.ts';
 import { GettingStartedStore } from './gettingStartedStore.ts';
 import { GETTING_STARTED_STEPS, guideFinished } from './gettingStartedPolicy.ts';
@@ -2371,6 +2372,9 @@ function setupHistoryHandlers() {
     return changed;
   });
   ipcMain.handle('history-list', () => historyStore.list());
+  ipcMain.handle('history-top-sites', (event, pinned: unknown, removed: unknown) => (
+    isPrivateContents(event.sender) ? [] : topSites(historyStore.snapshot(), normalizePinnedSites(pinned), normalizeRemovedSites(removed))
+  ));
   ipcMain.handle('history-update-title', async (event, payload: { url?: string; title?: string }) => {
     if (isPrivateContents(event.sender)) return false;
     const changed = await historyStore.updateTitle(payload ?? {});

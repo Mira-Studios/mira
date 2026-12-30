@@ -49,6 +49,19 @@ export default function NewTabAppearanceSettings() {
         <span className="settings-setting-label">Show Quick Navigate</span>
         <input type="checkbox" className="settings-toggle settings-setting-control" checked={settings.showQuickNavigate} onChange={event => update({ showQuickNavigate: event.currentTarget.checked })} />
       </label>
+      <label className="settings-setting-row" htmlFor="show-most-visited">
+        <span className="settings-setting-meta">
+          <span className="settings-setting-label">Show most visited sites</span>
+          <span className="settings-setting-description">Worked out from the history on this computer. Never shown in private windows.</span>
+        </span>
+        <input id="show-most-visited" type="checkbox" className="settings-toggle settings-setting-control" checked={settings.showMostVisited} onChange={event => update({ showMostVisited: event.currentTarget.checked })} />
+      </label>
+      {settings.showMostVisited && settings.mostVisitedRemoved.length > 0 && (
+        <div className="settings-setting-row">
+          <span className="settings-setting-label">Removed sites: {settings.mostVisitedRemoved.length}</span>
+          <button type="button" className="theme-btn theme-btn-nav settings-btn-pad settings-setting-control" onClick={() => update({ mostVisitedRemoved: [] })}>Show again</button>
+        </div>
+      )}
       <label className="settings-setting-row">
         <span className="settings-setting-label">Show center search bar</span>
         <input

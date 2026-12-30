@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import QuickNavigate from '../components/QuickNavigate';
+import MostVisited from '../components/MostVisited';
+import { electron } from '../electronBridge';
 import { showQuickNavigateMenu } from '../features/quickNavigate/quickNavigate';
 import miraLogo from '../assets/mira_logo.png';
 import { getBackgroundStyle, getNewTabBackgroundSource, useBackgroundImage, useNewTabAppearance } from '../features/themes/useNewTabAppearance';
@@ -257,6 +259,7 @@ export default function NewTab() {
         />
       </form>}
       {appearance.showQuickNavigate && <QuickNavigate />}
+      {appearance.showMostVisited && !electron?.isPrivate && <MostVisited settings={appearance} />}
 
     </div>
   );
