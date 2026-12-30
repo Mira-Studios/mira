@@ -9,6 +9,7 @@ import ContextMenu, { type ContextMenuEntry } from '../../components/ContextMenu
 import DevToolsDock from '../../components/DevToolsDock';
 import FileEditor from '../editor/FileEditor';
 import { isEditorUrl } from '../editor/editorLifecycle';
+import { useShortcutHint } from '../shortcuts/shortcuts';
 import {
   isLikelyAuthUrl,
   shouldAllowNativePopupWindow,
@@ -513,7 +514,8 @@ export default function TabView() {
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
   const redoShortcutLabel = isMacOS ? 'Cmd+Shift+Z' : 'Ctrl+Y';
-  const inspectShortcutLabel = isMacOS ? 'Cmd+Opt+I' : 'F12';
+  const shortcutHint = useShortcutHint();
+  const inspectShortcutLabel = shortcutHint('toggle-devtools', isMacOS ? 'Cmd+Opt+I' : 'F12');
   const tabsById = useMemo(() => new Map(tabs.map((tab) => [tab.id, tab])), [tabs]);
   const renderTabs = useMemo(
     () =>
@@ -1705,19 +1707,19 @@ export default function TabView() {
     }
 
     return [
-      item('Back', () => goBack(), { disabled: !canGoBack, shortcut: 'Alt+Left' }),
-      item('Forward', () => goForward(), { disabled: !canGoForward, shortcut: 'Alt+Right' }),
-      item('Reload', () => reload(), { shortcut: `${primaryShortcutLabel}+R` }),
+      item('Back', () => goBack(), { disabled: !canGoBack, shortcut: shortcutHint('go-back', 'Alt+Left') }),
+      item('Forward', () => goForward(), { disabled: !canGoForward, shortcut: shortcutHint('go-forward', 'Alt+Right') }),
+      item('Reload', () => reload(), { shortcut: shortcutHint('reload-tab', `${primaryShortcutLabel}+R`) }),
       separator(),
       item('Save As', () => runWebviewContextAction('save-page-as'), {
-        shortcut: `${primaryShortcutLabel}+S`,
+        shortcut: shortcutHint('save-page', `${primaryShortcutLabel}+S`),
       }),
-      item('Print', () => printPage(), { shortcut: `${primaryShortcutLabel}+P` }),
+      item('Print', () => printPage(), { shortcut: shortcutHint('print-page', `${primaryShortcutLabel}+P`) }),
       separator(),
       item('View Source', () =>
         openInNewTabFromMenu(`view-source:${sourceUrl}`, undefined, pageMenuState.tabId), {
         disabled: !sourceUrl,
-        shortcut: `${primaryShortcutLabel}+U`,
+        shortcut: shortcutHint('view-source', `${primaryShortcutLabel}+U`),
       }),
       inspectEntry,
     ];
@@ -1731,6 +1733,7 @@ export default function TabView() {
     printPage,
     runWebviewContextAction,
     inspectShortcutLabel,
+    shortcutHint,
     primaryShortcutLabel,
     redoShortcutLabel,
   ]);

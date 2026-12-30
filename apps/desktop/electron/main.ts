@@ -58,7 +58,21 @@ import { WorkspaceStore } from './workspaceStore.ts';
 import { workspaceSettings } from './workspacePolicy.ts';
 import { setupPictureInPicture } from './pictureInPicture.ts';
 import { setupQuickNavigate } from './quickNavigate.ts';
+import { createShortcuts } from './shortcuts.ts';
 let pictureInPicture: ReturnType<typeof setupPictureInPicture> | undefined;
+const shortcuts = createShortcuts({
+  isBrowserWindow: (win) => windowSuspensionById.has(win.id),
+  changed: () => setupApplicationMenu(),
+  run: (win, action) => {
+    if (action === 'open-window') triggerNewWindowFromShortcut(win);
+    else if (action === 'new-private-window') createWindow(win, undefined, undefined, { private: true });
+    else if (action !== 'toggle-devtools') win.webContents.send('app-shortcut', action);
+    else if (!toggleFocusedBrowserDevTools()) {
+      markHostDevToolsSuppressedForShortcut(win);
+      win.webContents.send('app-shortcut', action);
+    }
+  },
+});
 
 // Isolate development before sessions or the single-instance lock use these paths.
 const isDevelopment = !app.isPackaged;
@@ -2715,7 +2729,7 @@ function setupWebviewTabOpenHandler() {
 
     contents.on('before-input-event', (event, input) => {
       const host = contents.hostWebContents;
-      if (!host) return;
+      if (!host || shortcuts.handle(event, input, contents)) return;
       if (input.type !== 'keyDown' || input.isAutoRepeat) return;
       const key = input.key.toLowerCase();
       const hasPrimaryModifier = input.control || input.meta;
@@ -4400,16 +4414,16 @@ function setupWindowControlsHandlers() {
     const y = typeof candidate?.y === 'number' && Number.isFinite(candidate.y)
       ? Math.max(0, Math.floor(candidate.y)) : undefined;
     return new Promise<string | null>((resolve) => {
-      const item = (label: string, action: string, accelerator: string): MenuItemConstructorOptions => ({
+      const item = (label: string, action: string, accelerator?: string): MenuItemConstructorOptions => ({
         label,
         accelerator,
         registerAccelerator: false,
         click: () => resolve(action),
       });
       const menu = Menu.buildFromTemplate([
-        item('Reload', 'reload', 'CommandOrControl+R'),
-        item('Hard Reload', 'hard-reload', 'CommandOrControl+Shift+R'),
-        item('Clear Cache and Reload', 'clear-cache-reload', 'CommandOrControl+Alt+Shift+R'),
+        item('Reload', 'reload', shortcuts.accelerator('reload-tab', 'CommandOrControl+R')),
+        item('Hard Reload', 'hard-reload', shortcuts.accelerator('reload-tab-ignore-cache', 'CommandOrControl+Shift+R')),
+        item('Clear Cache and Reload', 'clear-cache-reload', shortcuts.accelerator('reload-tab-clear-cache', 'CommandOrControl+Alt+Shift+R')),
       ]);
       try {
         menu.popup({ window: hostWindow, x, y, callback: () => resolve(null) });
@@ -4490,7 +4504,7 @@ function setupWindowControlsHandlers() {
       { type: 'separator' },
       {
         label: 'Reload',
-        accelerator: 'CommandOrControl+R',
+        accelerator: shortcuts.accelerator('reload-tab', 'CommandOrControl+R'),
         click: () => sendCommand('reload'),
       },
       ...(candidate.isEditor === true ? [{ label: 'Unload Editor', click: () => sendCommand('unload-editor') }] : []),
@@ -4514,7 +4528,7 @@ function setupWindowControlsHandlers() {
       { type: 'separator' },
       {
         label: 'Close',
-        accelerator: 'CommandOrControl+W',
+        accelerator: shortcuts.accelerator('close-tab', 'CommandOrControl+W'),
         click: () => sendCommand('close'),
       },
       {
@@ -4779,7 +4793,7 @@ function setupWindowControlsHandlers() {
     });
 
     const inspectEntry = menuItem('Inspect', 'inspect-element', {
-      accelerator: isMacOS ? 'Command+Alt+I' : 'F12',
+      accelerator: shortcuts.accelerator('toggle-devtools', isMacOS ? 'Command+Alt+I' : 'F12'),
       extra: {
         x: x ?? 0,
         y: y ?? 0,
@@ -4881,14 +4895,14 @@ function setupWindowControlsHandlers() {
       template = [
         menuItem('Back', 'go-back', { enabled: canGoBack, accelerator: 'Alt+Left' }),
         menuItem('Forward', 'go-forward', { enabled: canGoForward, accelerator: 'Alt+Right' }),
-        menuItem('Reload', 'reload', { accelerator: 'CommandOrControl+R' }),
+        menuItem('Reload', 'reload', { accelerator: shortcuts.accelerator('reload-tab', 'CommandOrControl+R') }),
         { type: 'separator' },
-        menuItem('Save As', 'save-page-as', { accelerator: 'CommandOrControl+S' }),
-        menuItem('Print', 'print', { accelerator: 'CommandOrControl+P' }),
+        menuItem('Save As', 'save-page-as', { accelerator: shortcuts.accelerator('save-page', 'CommandOrControl+S') }),
+        menuItem('Print', 'print', { accelerator: shortcuts.accelerator('print-page', 'CommandOrControl+P') }),
         { type: 'separator' },
         menuItem('View Source', 'open-url-in-new-tab', {
           enabled: !!viewSourceUrl && canOpenInNewTab(viewSourceUrl),
-          accelerator: 'CommandOrControl+U',
+          accelerator: shortcuts.accelerator('view-source', 'CommandOrControl+U'),
           extra: {
             url: viewSourceUrl,
             baseUrl: pageURL,
@@ -5483,7 +5497,7 @@ function setupApplicationMenu() {
       submenu: [
         {
           label: 'New Window',
-          accelerator: 'CmdOrCtrl+N',
+          accelerator: shortcuts.accelerator('open-window', 'CmdOrCtrl+N'),
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             createWindow(focusedWindow && !focusedWindow.isDestroyed() ? focusedWindow : undefined, undefined, undefined, { private: false });
@@ -5491,12 +5505,12 @@ function setupApplicationMenu() {
         },
         {
           label: 'New Private Window',
-          accelerator: 'CmdOrCtrl+Shift+N',
+          accelerator: shortcuts.accelerator('new-private-window', 'CmdOrCtrl+Shift+N'),
           click: () => createWindow(undefined, undefined, undefined, { private: true }),
         },
         {
           label: 'Reopen Closed Tab',
-          accelerator: 'CmdOrCtrl+Shift+T',
+          accelerator: shortcuts.accelerator('reopen-closed-tab', 'CmdOrCtrl+Shift+T'),
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (!focusedWindow || focusedWindow.isDestroyed()) return;
@@ -5506,7 +5520,7 @@ function setupApplicationMenu() {
         { type: 'separator' },
         {
           label: 'Downloads',
-          accelerator: 'CmdOrCtrl+J',
+          accelerator: shortcuts.accelerator('open-downloads', 'CmdOrCtrl+J'),
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (!focusedWindow || focusedWindow.isDestroyed()) return;
@@ -5515,7 +5529,7 @@ function setupApplicationMenu() {
         },
         {
           label: 'Print...',
-          accelerator: 'CmdOrCtrl+P',
+          accelerator: shortcuts.accelerator('print-page', 'CmdOrCtrl+P'),
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (!focusedWindow || focusedWindow.isDestroyed()) return;
@@ -5541,7 +5555,7 @@ function setupApplicationMenu() {
       submenu: [
         {
           label: 'Toggle Browser DevTools',
-          accelerator: 'Command+Alt+I',
+          accelerator: shortcuts.accelerator('toggle-devtools', 'Command+Alt+I'),
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (!focusedWindow || focusedWindow.isDestroyed()) return;
@@ -6010,6 +6024,7 @@ function createWindow(
   });
 
   win.webContents.on('before-input-event', (event, input) => {
+    if (shortcuts.handle(event, input, win.webContents)) return;
     if (input.type !== 'keyDown' || input.isAutoRepeat) return;
     const key = input.key.toLowerCase();
     const hasPrimaryModifier = input.control || input.meta;
@@ -6299,6 +6314,7 @@ app.whenReady().then(async () => {
   setupDefaultBrowserHandlers();
   setupIncomingUrlHandlers();
   setupOnboardingHandlers();
+  shortcuts.setup();
   setupApplicationMenu();
   setupMacDockMenu();
   setupWindowsJumpList();
