@@ -1647,11 +1647,19 @@ async function loadPersistedSitePermissions(): Promise<void> {
   }
 }
 
+let sitePermissionWrite: Promise<unknown> = Promise.resolve();
 async function persistSitePermissions(): Promise<void> {
-  const payload: PersistedSitePermissions = {
-    origins: persistedSitePermissions,
-  };
-  await fs.writeFile(getSitePermissionsFilePath(), JSON.stringify(payload, null, 2), 'utf-8');
+  // Overlapping writes can leave an older or mixed file behind.
+  const write = sitePermissionWrite.then(async () => {
+    const payload: PersistedSitePermissions = {
+      origins: persistedSitePermissions,
+    };
+    const file = getSitePermissionsFilePath();
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(payload, null, 2), 'utf-8');
+    await fs.rename(`${file}.tmp`, file);
+  });
+  sitePermissionWrite = write.catch(() => undefined);
+  await write;
 }
 
 function normalizeAppState(value: unknown): PersistedAppState {
@@ -1682,8 +1690,11 @@ async function persistAppState(): Promise<void> {
     youtubeAdBetaEnabled,
   };
   // Preserve the latest preference when multiple windows update it together.
-  appStateWrite = appStateWrite.catch(() => undefined).then(() =>
-    fs.writeFile(getAppStateFilePath(), JSON.stringify(payload), 'utf-8'));
+  appStateWrite = appStateWrite.catch(() => undefined).then(async () => {
+    const file = getAppStateFilePath();
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(payload), 'utf-8');
+    await fs.rename(`${file}.tmp`, file);
+  });
   await appStateWrite;
 }
 

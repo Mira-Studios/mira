@@ -32,8 +32,10 @@ export class HistoryStore {
     return result;
   }
 
-  private async persist(): Promise<void> {
-    await fs.writeFile(this.historyPath, JSON.stringify(this.entries), 'utf8');
+  private async persist(entries = this.entries): Promise<void> {
+    // Rename a complete file into place, so an interrupted write cannot lose all history.
+    await fs.writeFile(`${this.historyPath}.tmp`, JSON.stringify(entries), 'utf8');
+    await fs.rename(`${this.historyPath}.tmp`, this.historyPath);
   }
 
   snapshot(): HistoryEntry[] {
@@ -91,7 +93,7 @@ export class HistoryStore {
         seen.add(key); return true;
       }).map(entry => ({ ...entry, id: randomUUID() }));
       const next = pruneHistoryEntries([...existing, ...added].sort((a, b) => b.visitedAt - a.visitedAt), this.retention);
-      await fs.writeFile(this.historyPath, JSON.stringify(next), 'utf8');
+      await this.persist(next);
       this.entries = next;
       const ids = new Set(added.map(entry => entry.id));
       return next.filter(entry => ids.has(entry.id)).length;
