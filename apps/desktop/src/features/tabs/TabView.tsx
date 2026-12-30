@@ -118,6 +118,7 @@ interface WebviewElement extends HTMLElement {
   didNavigateInPageHandler?: (e: WebviewInPageNavigationEvent) => void;
   didStartLoadingHandler?: () => void;
   didStopLoadingHandler?: () => void;
+  processGoneHandler?: (event: Event) => void;
   didAttachHandler?: () => void;
   didStartNavigationHandler?: (e: WebviewInPageNavigationEvent) => void;
   didRedirectNavigationHandler?: (e: WebviewInPageNavigationEvent) => void;
@@ -177,7 +178,7 @@ interface MainFrameHttpErrorPayload {
 }
 
 interface ExternalErrorState {
-  route: 'errors/external-404' | 'errors/external-network' | 'errors/external-offline' | 'errors/unsecure-site';
+  route: 'errors/external-404' | 'errors/external-network' | 'errors/external-offline' | 'errors/unsecure-site' | 'errors/crash';
   failedUrlComparable: string;
   httpFallbackUrl?: string;
 }
@@ -344,8 +345,11 @@ function applyRawFileDarkModeStyle(webview: WebviewElement, shouldApply: boolean
 function detachWebviewListeners(webview: WebviewElement) {
   if (webview.didStopLoadingHandler) {
     webview.removeEventListener('did-stop-loading', webview.didStopLoadingHandler);
-    webview.removeEventListener('render-process-gone', webview.didStopLoadingHandler);
     delete webview.didStopLoadingHandler;
+  }
+  if (webview.processGoneHandler) {
+    webview.removeEventListener('render-process-gone', webview.processGoneHandler);
+    delete webview.processGoneHandler;
   }
   if (webview.didAttachHandler) {
     webview.removeEventListener('did-attach', webview.didAttachHandler);
@@ -878,6 +882,18 @@ export default function TabView() {
     }));
   });
 
+  const handleProcessGone = React.useEffectEvent((tabId: string, event: Event) => {
+    setTabLoading(tabId, false);
+    if ((event as Event & { details?: { reason?: string } }).details?.reason === 'clean-exit') return;
+    setExternalErrorByTabId((current) => ({
+      ...current,
+      [tabId]: {
+        route: 'errors/crash',
+        failedUrlComparable: normalizeComparableUrl(tabsById.get(tabId)?.url ?? ''),
+      },
+    }));
+  });
+
   const restoreNativeHistory = React.useEffectEvent((webview: WebviewElement) => {
     const tabId = webview.getAttribute(WEBVIEW_TAB_ID_ATTR) ?? '';
     const restore = pendingHistoryRestoreRef.current[tabId];
@@ -1145,6 +1161,7 @@ export default function TabView() {
       handleDidStartLoading(tabId);
     };
     const didStopLoadingHandler = () => setTabLoading(tabId, false);
+    const processGoneHandler = (event: Event) => handleProcessGone(tabId, event);
     const didAttachHandler = () => {
       restoreTabAudio(tabId);
       restoreNativeHistory(webview);
@@ -1184,6 +1201,7 @@ export default function TabView() {
     ) => void;
     webview.didStartLoadingHandler = didStartLoadingHandler;
     webview.didStopLoadingHandler = didStopLoadingHandler;
+    webview.processGoneHandler = processGoneHandler;
     webview.didAttachHandler = didAttachHandler;
     webview.didStartNavigationHandler = navigationStartedHandler;
     webview.didRedirectNavigationHandler = navigationStartedHandler;
@@ -1204,7 +1222,7 @@ export default function TabView() {
     webview.addEventListener('did-navigate-in-page', didNavigateInPageHandler);
     webview.addEventListener('did-start-loading', didStartLoadingHandler);
     webview.addEventListener('did-stop-loading', didStopLoadingHandler);
-    webview.addEventListener('render-process-gone', didStopLoadingHandler);
+    webview.addEventListener('render-process-gone', processGoneHandler);
     webview.addEventListener('did-attach', didAttachHandler);
     webview.addEventListener('did-start-navigation', navigationStartedHandler);
     webview.addEventListener('did-redirect-navigation', navigationStartedHandler);
