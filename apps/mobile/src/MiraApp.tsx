@@ -232,6 +232,12 @@ function Sheet({
   const dragStartY = useRef(0);
   const contentScrollY = useRef(0);
   const animatedHeight = useRef(new Animated.Value(0)).current;
+  /** The height the sheet was dragged to, or null if it was only touched. */
+  const draggedHeight = useRef<number | null>(null);
+  const dragTo = (height: number) => {
+    draggedHeight.current = height;
+    animatedHeight.setValue(height);
+  };
 
   // Convert menu state to height percentage
   const getHeightPercentage = (state: MenuState): number => {
@@ -281,6 +287,7 @@ function Sheet({
     const pageY = e.nativeEvent.pageY;
     setIsDragging(true);
     dragStartY.current = pageY;
+    draggedHeight.current = null;
   };
 
   const onTouchMove = (e: { nativeEvent: { touches: Array<{ pageY: number }> } }) => {
@@ -296,12 +303,12 @@ function Sheet({
       if (delta > 0) {
         // Swipe up from half-open -> expand to fully-open
         const newHeight = Math.min(currentHeight + delta / 3, 85);
-        animatedHeight.setValue(newHeight);
+        dragTo(newHeight);
       } else if (delta < 0) {
         // Swipe down from half-open -> collapse to closed
         const absDelta = Math.abs(delta);
         const newHeight = Math.max(currentHeight - absDelta / 3, 0);
-        animatedHeight.setValue(newHeight);
+        dragTo(newHeight);
       }
     } else if (menuState === 'fully-open') {
       if (delta < 0) {
@@ -309,7 +316,7 @@ function Sheet({
         if (contentScrollY.current <= 0) {
           const absDelta = Math.abs(delta);
           const newHeight = Math.max(currentHeight - absDelta / 3, 50);
-          animatedHeight.setValue(newHeight);
+          dragTo(newHeight);
         }
       }
     }
@@ -319,22 +326,21 @@ function Sheet({
     if (!isDragging) return;
     
     setIsDragging(false);
-    // Get current animated value - using addListener to safely access the value
-    let finalHeight = 0;
-    animatedHeight.addListener(({ value }) => {
-      finalHeight = value;
-    });
-    animatedHeight.removeAllListeners();
+    const finalHeight = draggedHeight.current;
+    if (finalHeight === null) return;
 
     // Determine final state based on height with forgiving thresholds
-    if (finalHeight > 65) {
-      setMenuState('fully-open');
-    } else if (finalHeight > 25) {
-      setMenuState('half-open');
-    } else {
-      setMenuState('closed');
-      onClose();
+    const nextState = finalHeight > 65 ? 'fully-open' : finalHeight > 25 ? 'half-open' : 'closed';
+    if (nextState === menuState) {
+      Animated.timing(animatedHeight, {
+        toValue: getHeightPercentage(menuState),
+        duration: 250,
+        useNativeDriver: false,
+      }).start();
+      return;
     }
+    setMenuState(nextState);
+    if (nextState === 'closed') onClose();
   };
 
   const handleScroll = (event: { nativeEvent: { contentOffset: { y: number } } }) => {
@@ -776,21 +782,21 @@ function BrowserChrome({
           </>
         )}
         <View style={{ flexDirection: 'column', gap: 2 }}>
-          <MenuButton theme={theme} label="Bookmarks" onPress={openBookmarks} />
-          <MenuButton theme={theme} label="History" onPress={openHistory} />
-          <MenuButton theme={theme} label="Downloads" onPress={openDownloads} />
-          <MenuButton theme={theme} label="Settings" onPress={openSettings} />
+          <MenuButton theme={theme} label="Bookmarks" onPress={() => { openBookmarks(); setMenuOpen(false); }} />
+          <MenuButton theme={theme} label="History" onPress={() => { openHistory(); setMenuOpen(false); }} />
+          <MenuButton theme={theme} label="Downloads" onPress={() => { openDownloads(); setMenuOpen(false); }} />
+          <MenuButton theme={theme} label="Settings" onPress={() => { openSettings(); setMenuOpen(false); }} />
         </View>
         <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: 8 }} />
         <View style={{ flexDirection: 'column', gap: 2 }}>
-          <MenuButton theme={theme} label="Bookmark All Tabs" onPress={bookmarkAllTabs} />
-          <MenuButton theme={theme} label="Find in Page" onPress={() => setFindSheetOpen(true)} />
+          <MenuButton theme={theme} label="Bookmark All Tabs" onPress={() => { bookmarkAllTabs(); setMenuOpen(false); }} />
+          <MenuButton theme={theme} label="Find in Page" onPress={() => { setMenuOpen(false); setFindSheetOpen(true); }} />
         </View>
         <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: 8 }} />
         <View style={{ flexDirection: 'column', gap: 2 }}>
-          <MenuButton theme={theme} label="Theme Creator" onPress={openThemeCreator} />
-          <MenuButton theme={theme} label="Layout Creator" onPress={openLayoutCreator} />
-          <MenuButton theme={theme} label="Check for Updates" onPress={openUpdates} />
+          <MenuButton theme={theme} label="Theme Creator" onPress={() => { openThemeCreator(); setMenuOpen(false); }} />
+          <MenuButton theme={theme} label="Layout Creator" onPress={() => { openLayoutCreator(); setMenuOpen(false); }} />
+          <MenuButton theme={theme} label="Check for Updates" onPress={() => { openUpdates(); setMenuOpen(false); }} />
         </View>
       </Sheet>
 
