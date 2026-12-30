@@ -4815,27 +4815,30 @@ function setupWindowControlsHandlers() {
       ];
     } else if (mediaType === 'image' || !!resolvedSrcUrl) {
       const canOpenImageInNewTab = canOpenInNewTab(resolvedSrcUrl);
+      const isImage = mediaType !== 'video' && mediaType !== 'audio';
+      const mediaLabel = isImage ? 'Image' : mediaType === 'video' ? 'Video' : 'Audio';
       template = [
-        menuItem('Open Image in New Tab', 'open-url-in-new-tab', {
+        menuItem(`Open ${mediaLabel} in New Tab`, 'open-url-in-new-tab', {
           enabled: canOpenImageInNewTab,
           extra: {
             url: resolvedSrcUrl,
             baseUrl: pageURL,
           },
         }),
-        menuItem('Save Image As', 'download-url', {
-          enabled: !!resolvedSrcUrl,
+        menuItem(`Save ${mediaLabel} As`, 'download-url', {
+          // A stream has no file to save.
+          enabled: !!resolvedSrcUrl && (isImage || !resolvedSrcUrl.startsWith('blob:')),
           extra: {
             url: resolvedSrcUrl,
           },
         }),
-        menuItem('Copy Image', 'copy-image-at', {
+        ...(isImage ? [menuItem('Copy Image', 'copy-image-at', {
           extra: {
             x: x ?? 0,
             y: y ?? 0,
           },
-        }),
-        menuItem('Copy Image Address', 'copy-text', {
+        })] : []),
+        menuItem(`Copy ${mediaLabel} Address`, 'copy-text', {
           enabled: !!resolvedSrcUrl,
           extra: {
             text: resolvedSrcUrl,
