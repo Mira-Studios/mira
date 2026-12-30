@@ -29,6 +29,7 @@ A browser for desktop and mobile.
 - Tracker blocker
 - Link tracking removal
 - Secure DNS
+- Fingerprint protection
 - HTTPS-first navigation with HTTP warnings
 - Per-site permissions and device connection controls
 - Cookie and site storage controls with per-site and bulk deletion

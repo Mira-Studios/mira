@@ -5,6 +5,8 @@
 ### Added
 
 - Private tabs
+- Clear cookies, site data and cache
+- Search suggestions (off by default)
 
 ### Fixed
 

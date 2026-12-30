@@ -17,7 +17,8 @@
 - Search in history
 - Link address preview
 - Choose sites that never sleep
-- Dark mode for all sites (off by default)
+- Dark mode for all sites, always, on a schedule or with the system theme (off by default)
+- Harder to fingerprint (off by default)
 - Hide parts of a page for good
 - Mute a site for good
 - Spelling corrections in the right-click menu
