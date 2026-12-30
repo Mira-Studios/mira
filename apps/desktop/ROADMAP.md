@@ -13,7 +13,7 @@
 
 ## Anytime
 
-- [ ] Import browsing data from other browsers
+- [x] Import browsing data from other browsers
 - [ ] Data sync across devices
 - [ ] User-managed export and backup of browsing data
 - [ ] Mira extensions
