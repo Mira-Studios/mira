@@ -360,6 +360,8 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   const [tabs, setTabs] = useState<Tab[]>(initialSession.tabs);
   const [activeId, setActiveIdState] = useState(initialSession.activeId);
   const webViewRefs = useRef(new Map<string, WebViewHandle | null>());
+  /** Where each web view can go by itself. It starts over whenever its tab is shown or loads a typed address. */
+  const webViewHistoryRef = useRef(new Map<string, { back: boolean; forward: boolean }>());
   const recentlyClosedTabsRef = useRef<Tab[]>([]);
   const lastFindQueryRef = useRef('');
 
@@ -451,6 +453,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
       },
     ) => {
       const normalizedUrl = normalizeTabNavigationUrl(state.url);
+      webViewHistoryRef.current.set(id, { back: state.canGoBack, forward: state.canGoForward });
       setTabs((previous) =>
         previous.map((tab) => {
           if (tab.id !== id) return tab;
@@ -532,6 +535,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
       if (nextUrl.startsWith('http://') && !options?.fromWebView) {
         nextUrl = `mira://errors/unsecure-site?url=${encodeURIComponent(nextUrl)}`;
       }
+      webViewHistoryRef.current.delete(targetTabId);
 
       setTabs((previous) =>
         previous.map((tab) => {
@@ -737,13 +741,14 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   const goBack = useCallback(() => {
     if (!activeTab) return;
     const webView = webViewRefs.current.get(activeTab.id);
-    if (webView && activeTab.canGoBack) {
+    if (webView && webViewHistoryRef.current.get(activeTab.id)?.back) {
       webView.goBack();
       return;
     }
 
     if (activeTab.historyIndex <= 0) return;
     const nextUrl = activeTab.history[activeTab.historyIndex - 1];
+    webViewHistoryRef.current.delete(activeTab.id);
     setTabs((previous) =>
       previous.map((tab) =>
         tab.id === activeTab.id
@@ -765,13 +770,14 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   const goForward = useCallback(() => {
     if (!activeTab) return;
     const webView = webViewRefs.current.get(activeTab.id);
-    if (webView && activeTab.canGoForward) {
+    if (webView && webViewHistoryRef.current.get(activeTab.id)?.forward) {
       webView.goForward();
       return;
     }
 
     if (activeTab.historyIndex >= activeTab.history.length - 1) return;
     const nextUrl = activeTab.history[activeTab.historyIndex + 1];
+    webViewHistoryRef.current.delete(activeTab.id);
     setTabs((previous) =>
       previous.map((tab) =>
         tab.id === activeTab.id
@@ -840,6 +846,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const registerWebView = useCallback((id: string, webView: WebViewHandle | null) => {
+    webViewHistoryRef.current.delete(id);
     if (webView) {
       webViewRefs.current.set(id, webView);
       return;
