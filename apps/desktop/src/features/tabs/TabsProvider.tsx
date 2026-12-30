@@ -2,7 +2,7 @@ import { normalizeTabGroup, orderGroupedTabs, moveTabGroup as moveGroupTabs, rem
 import { promptDialog } from '../../components/appDialogs';
 import { usePendingTabPrompts } from './usePendingTabPrompts';
 import { promptMatchesTab } from './tabPromptScope';
-import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef, useEffectEvent } from 'react';
 import { electron } from '../../electronBridge';
 import type { DevToolsDockState } from '../../../electron/devTools';
 import { 
@@ -1521,6 +1521,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     setRecentlyClosed(entries);
   }, []);
 
+  /** The tab shown because it has a question before closing, and the tab to return to. */
+  const closeQuestionRef = useRef<{ tabId: string; returnTo: string } | null>(null);
   const finalizeTabClose = useCallback((id: string) => {
     const currentTabs = tabsRef.current;
     if (!currentTabs.some(tab => tab.id === id)) return;
@@ -1545,7 +1547,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       const closingIndex = existingTabs.findIndex((tab) => tab.id === id);
       const nextIndex =
         closingIndex >= 0 ? Math.min(closingIndex, next.length - 1) : next.length - 1;
-      const nextActive = next[nextIndex];
+      const question = closeQuestionRef.current;
+      const nextActive = next.find((tab) => question?.tabId === id && tab.id === question.returnTo) ?? next[nextIndex];
       if (!nextActive) return next;
       const nextActiveId = nextActive.id;
       const now = Date.now();
@@ -1557,6 +1560,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   }, [clearTabRuntimeState, closeWindow, rememberRecentlyClosedTabs]);
 
   const closeTab = useCallback(async (id: string): Promise<boolean> => {
+    closeQuestionRef.current = null;
     const currentTabs = tabsRef.current;
     if (currentTabs.length === 1 && currentTabs[0]?.id === id && !closingGroupTabsRef.current.has(id)) return closeWindow();
     const tabToClose = currentTabs.find((tab) => tab.id === id);
@@ -2668,6 +2672,22 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     ipc.on('webview-close-result', onWebviewCloseResult);
     return () => ipc.off('webview-close-result', onWebviewCloseResult);
   }, [finalizeTabClose]);
+
+  const showCloseQuestion = useEffectEvent((_event: unknown, payload: unknown) => {
+    const request = payload as { bringForward?: boolean; tabId?: string; webContentsId?: number } | null;
+    if (!request?.bringForward) return;
+    const tabId = request.tabId ?? findTabIdForWebContentsId(request.webContentsId ?? -1);
+    if (!tabId || tabId === activeIdRef.current || !tabsRef.current.some((tab) => tab.id === tabId)) return;
+    closeQuestionRef.current = { tabId, returnTo: activeIdRef.current };
+    setActive(tabId);
+  });
+  useEffect(() => {
+    const ipc = electron?.ipcRenderer;
+    if (!ipc) return;
+    const listener = (event: unknown, payload: unknown) => showCloseQuestion(event, payload);
+    ipc.on('site-interaction-request', listener);
+    return () => ipc.off('site-interaction-request', listener);
+  }, []);
 
   useEffect(() => {
     const ipc = electron?.ipcRenderer;

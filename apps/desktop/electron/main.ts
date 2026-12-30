@@ -44,7 +44,7 @@ import { areWindowContentsIdle, hasWindowDownloads } from './windowSuspensionSaf
 import { setupWindowSuspensionFrames } from './windowSuspensionFrames.ts';
 import { applyYoutubeAdBeta, registerYoutubeAdPreload, setupYoutubeAdBlockingSettings } from './youtubeAdBlocking.ts';
 import {
-  setupSiteInteractions, consumeUnloadDecision, confirmContentsClose, allowContentsClose,
+  setupSiteInteractions, consumeUnloadDecision, confirmUserClose, allowContentsClose,
   requestWindowClose, canCloseWindow, confirmWindowClose, allowWindowClose, markWindowCloseAllowed, requestAppDialog, requestUnloadDialog,
   hasPendingWindowInteraction,
 } from './siteInteractions.ts';
@@ -3516,7 +3516,7 @@ function setupSitePermissionHandlers() {
     if (!host || host.isDestroyed() || host.id !== event.sender.id) return false;
 
     const hostWindow = BrowserWindow.fromWebContents(host);
-    if (!await confirmContentsClose(target)) return false;
+    if (!await confirmUserClose(target)) return false;
     if (target.isDestroyed()) return true;
     await allowContentsClose(target);
     pendingWebviewCloseRequestsByWebContentsId.set(webContentsId, {
