@@ -40,7 +40,7 @@ export default function InternalPageRouter({
   updateSettings: (patch: Partial<BrowserSettings>) => void;
 }) {
   const parsed = parseInternalRoute(url);
-  const { navigate } = useTabs();
+  const { goBack, navigate } = useTabs();
 
   switch (parsed.route) {
     case 'newtab':
@@ -111,7 +111,8 @@ export default function InternalPageRouter({
         <ErrorPage
           theme={mobileTheme}
           title="Tab Crashed"
-          description="The Android WebView process crashed. Reload to recover."
+          description="The page stopped working. Reload to recover."
+          onReload={goBack}
         />
       );
     case 'errors/network':

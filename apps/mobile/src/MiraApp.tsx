@@ -4,6 +4,7 @@ import {
   Animated,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -425,6 +426,23 @@ function MobileWebTab({
   const { registerWebView, updateTabNavigationState, updateTabProgress, navigate, newTab } = useTabs();
   const { upsertDownload, updateDownload } = useDownloads();
   const webViewRef = useRef<WebView | null>(null);
+  const [restarts, setRestarts] = useState(0);
+  const lastStoppedAtRef = useRef(0);
+
+  // The system stops pages to free memory, mostly while Mira is in the background. That leaves a blank page.
+  const handlePageStopped = (crashed: boolean) => {
+    const now = Date.now();
+    const stoppedAgain = now - lastStoppedAtRef.current < 10_000;
+    lastStoppedAtRef.current = now;
+    if (crashed || stoppedAgain) {
+      navigate('mira://errors/crash', tab.id, { skipInputNormalization: true, fromWebView: true });
+    } else if (Platform.OS === 'ios') {
+      webViewRef.current?.reload();
+    } else {
+      // Android needs a new web view.
+      setRestarts((count) => count + 1);
+    }
+  };
 
   useEffect(() => {
     registerWebView(tab.id, {
@@ -439,7 +457,7 @@ function MobileWebTab({
 
   return (
     <WebView
-      key={`${tab.id}-${tab.reloadToken}`}
+      key={`${tab.id}-${tab.reloadToken}-${restarts}`}
       ref={webViewRef}
       source={{ uri: tab.url }}
       setSupportMultipleWindows
@@ -545,13 +563,9 @@ function MobileWebTab({
           });
       }}
       onRenderProcessGone={(event: { nativeEvent: { didCrash: boolean } }) => {
-        if (event.nativeEvent.didCrash) {
-          navigate('mira://errors/crash', tab.id, {
-            skipInputNormalization: true,
-            fromWebView: true,
-          });
-        }
+        handlePageStopped(event.nativeEvent.didCrash);
       }}
+      onContentProcessDidTerminate={() => handlePageStopped(false)}
       incognito={!settings.cookiesEnabled}
       domStorageEnabled
       cacheEnabled

@@ -7,11 +7,13 @@ export default function ErrorPage({
   theme,
   title,
   description,
+  onReload,
   children,
 }: {
   theme: MobileTheme;
   title: string;
   description: string;
+  onReload?: () => void;
   children?: React.ReactNode;
 }) {
   const styles = stylesFor(theme);
@@ -31,7 +33,7 @@ export default function ErrorPage({
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.subtitle}>{description}</Text>
       <View style={styles.cardRow}>
-        <AppButton theme={theme} label="Reload" onPress={reload} />
+        <AppButton theme={theme} label="Reload" onPress={onReload ?? reload} />
         <AppButton theme={theme} label="New Tab" onPress={navigateToNewTabPage} />
       </View>
       {children}
