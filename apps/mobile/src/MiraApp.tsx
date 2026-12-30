@@ -443,6 +443,8 @@ function MobileWebTab({
       ref={webViewRef}
       source={{ uri: tab.url }}
       setSupportMultipleWindows
+      // Otherwise links like mailto: and tel: never reach the handler below.
+      originWhitelist={['*']}
       onNavigationStateChange={(state: WebViewNavigation) => {
         updateTabNavigationState(tab.id, {
           url: state.url,
