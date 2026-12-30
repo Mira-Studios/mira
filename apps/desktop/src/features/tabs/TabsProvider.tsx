@@ -18,6 +18,7 @@ import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
+import { isNewTabUrl } from '../keepTab/keepTab';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
 import {
@@ -224,14 +225,6 @@ export const useTabs = () => useContext(TabsContext);
 const MAX_RECENTLY_CLOSED_TABS = 25;
 const REOPEN_CLOSED_TAB_DEDUPE_WINDOW_MS = 400;
 const IPC_OPEN_TAB_ACTIVATE_DELAY_MS = 110;
-
-/**
- * Checks whether a URL points to the configured new-tab experience.
- */
-function isNewTabUrl(url: string, defaultTabUrl: string): boolean {
-  const normalized = url.trim().toLowerCase();
-  return normalized === 'mira://newtab' || normalized === defaultTabUrl.trim().toLowerCase();
-}
 
 function createInitialTab(url: string): Tab {
   const now = Date.now();

@@ -51,6 +51,7 @@ import GitButton from '../features/git/GitButton';
 import { useGitRepository } from '../features/git/GitProvider';
 import { useSidebarSettings } from '../features/sidebar/useSidebarSettings';
 import { saveBrowserSettings } from '../features/settings/browserSettings';
+import { isEmptyNewTab } from '../features/keepTab/keepTab';
 
 const MENU_ANIMATION_MS = 150;
 
@@ -438,16 +439,21 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     setInput(suggestion.value);
     setSuggestionsDismissed(true);
     setSelectedSuggestion(-1);
-    if (suggestion.kind === 'tab' && suggestion.windowId !== undefined) {
+    if (suggestion.kind === 'tab' && (suggestion.windowId !== undefined || tabs.some(tab => tab.id === suggestion.tabId))) {
+      // Only an empty new tab is closed. Any other tab stays open and shows its own address again.
       const sourceTabId = activeId;
-      void electron?.ipcRenderer.invoke<boolean>('open-tabs-activate', {
-        windowId: suggestion.windowId, tabId: suggestion.tabId,
-      }).then(activated => {
-        if (activated && sourceTabId) return closeTab(sourceTabId);
-      }).catch(() => undefined);
-    } else if (suggestion.kind === 'tab' && tabs.some(tab => tab.id === suggestion.tabId)) {
-      setActive(suggestion.tabId);
-      if (activeId && activeId !== suggestion.tabId) void closeTab(activeId);
+      const closeSource = !!activeTab && isEmptyNewTab(activeTab, getBrowserSettings().newTabPage);
+      if (!closeSource && activeUrl) setInput(activeUrl === getBrowserSettings().newTabPage ? '' : editorPath || activeUrl);
+      if (suggestion.windowId !== undefined) {
+        void electron?.ipcRenderer.invoke<boolean>('open-tabs-activate', {
+          windowId: suggestion.windowId, tabId: suggestion.tabId,
+        }).then(activated => {
+          if (activated && sourceTabId && closeSource) return closeTab(sourceTabId);
+        }).catch(() => undefined);
+      } else {
+        setActive(suggestion.tabId);
+        if (closeSource && activeId && activeId !== suggestion.tabId) void closeTab(activeId);
+      }
     } else {
       go(suggestion.value);
     }
