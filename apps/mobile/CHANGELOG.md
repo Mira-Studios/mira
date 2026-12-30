@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Private tabs
+
+### Fixed
+
+- Android's Back button, and going back after a restart
+- The menu opens on a tap and stays open when touched
+- Sharing pages on Android
+- Text fields in Settings keep the keyboard and can be cleared
+- HTTP sites open after the warning
+- Email and phone links
+- Blank pages after returning to the app
+- Typed addresses stay when the page changes its own
+- Ad blocking no longer hides normal content
+
 ## v0.1.16 - 2026-05-02
 
 ## v0.1.15 - 2026-05-02
