@@ -2,6 +2,42 @@
 
 ## Unreleased
 
+### Added
+
+- Password saving
+- Split view tabs
+- Search suggestions
+- Custom keyboard shortcuts
+- Clear browsing data, on demand or when quitting
+- Clear site storage
+- Secure DNS
+- Remove tracking from links (off by default)
+- Pause and resume downloads
+- Download folder setting
+- Search in history
+- Link address preview
+- Choose sites that never sleep
+- Dark mode for all sites, always, on a schedule or with the system theme (off by default)
+- Harder to fingerprint (off by default)
+- Hide parts of a page for good
+- Mute a site for good
+- Spelling corrections in the right-click menu
+- Tab preview when pointing at a tab
+- Undo message after closing a tab
+- Put a tab, a group or all other tabs to sleep from the menu
+- Sums and unit conversions in the address bar
+- Most visited sites on the New Tab page (off by default)
+- QR code for a page
+- HTTP sign-in prompts
+
+### Improved
+
+- Ad blocking uses less memory, and none for its lists while turned off
+- Blocked ads no longer leave empty boxes in pages
+- Ad lists download once a day instead of at every launch, without slowing the app
+- Sites on a block list work when you open them directly
+- The cookie setting now works, and can block only cookies from other sites
+
 ### Fixed
 
 - macOS restore
@@ -10,6 +46,34 @@
 - Updates on quit
 - Quitting while offline
 - Sleeping tab animations
+- Escape now reaches web pages
+- History shows page titles and no longer records slow pages twice
+- Downloads finish in the window that started them, and canceled downloads no longer show as errors
+- `localhost` addresses open over HTTP, and sites without working HTTPS offer HTTP
+- External links no longer open in private or popup windows
+- Keyboard scrolling on built-in pages, and Home/End in the address bar
+- The active tab scrolls into view in a crowded tab strip
+- Bookmarking a page that is already saved in a folder
+- Bookmarks bar settings apply right away
+- Muted tabs stay muted when moved to another window
+- Windows no longer restore off-screen after a display is unplugged
+- Site permissions for IPv6 addresses
+- Prerelease update ordering
+- History and site permissions survive an interrupted save
+- Switching to a tab from the address bar no longer closes the page you were on
+- Settings changed in one Settings tab are no longer undone by another
+- Shared settings changed in a workspace window are saved
+- Tagged Firefox bookmarks import with their names
+- Installed web apps no longer delay startup
+- Stuck pages can be closed
+- Background tabs with unsaved work come to the front before closing
+- Layout Creator crash, and previews that stayed after closing the creators
+- Typed addresses stay when the page changes its own
+- Bookmarks stay in their folder when reordered
+- Addresses entered without `https://` in bookmarks and the New Tab setting
+- The page menu for videos and audio
+- An error in one page no longer blanks the window
+- Crashed websites show a crash page that can reload them
 
 ## v1.3.2 - 2026-12-27
 
