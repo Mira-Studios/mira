@@ -48,6 +48,7 @@ import {
   requestWindowClose, canCloseWindow, confirmWindowClose, allowWindowClose, markWindowCloseAllowed, requestAppDialog, requestUnloadDialog,
   hasPendingWindowInteraction,
 } from './siteInteractions.ts';
+import { setupDarkPages } from './darkPages.ts';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { setupFileEditors } from './fileEditors.ts';
@@ -6289,6 +6290,7 @@ app.whenReady().then(async () => {
   setupDeviceConnections(getHostWindowForContents);
   setupPageZoom(getHostWindowForContents, (host) => activeWebContentsByWindow.get(host.id));
   setupSitePermissionHandlers();
+  setupDarkPages();
   setupUpdateHandlers();
   setupWebviewTabOpenHandler();
   setupAdBlocker();

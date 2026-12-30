@@ -42,6 +42,7 @@ import {
 import { markPendingHttpsUpgrade, toHttpsUrlFromHttp } from '../features/security/unsecureSitePolicy';
 import { electron } from '../electronBridge';
 import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '../features/history/clientHistory';
+import { DarkSiteSwitch } from '../features/darkPages/DarkPages';
 import { getAddressUrl } from '../features/history/addressInput';
 import { getAddressSuggestions, type AddressSuggestion } from '../features/history/addressSuggestions';
 import type { OpenTab } from '../../electron/openTabs';
@@ -1110,6 +1111,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
               <div className="site-settings-panel-empty">{activePageInfo.statusLabel}</div>
             ) : (
               <div className="site-settings-panel-content">
+                <DarkSiteSwitch url={activeUrl ?? ''} />
                 {/* Button to open settings */}
                 <button
                   type="button"
