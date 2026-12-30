@@ -597,7 +597,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         type: 'item',
         label: 'Close',
         shortcut: `${primaryShortcutLabel}+W`,
-        onSelect: () => closeTab(tabMenuState.tabId),
+        onSelect: () => closeTab(tabMenuState.tabId, { showUndo: true }),
       },
       {
         type: 'item',
@@ -678,7 +678,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         return;
       }
       if (command === 'close') {
-        closeTab(tabId);
+        closeTab(tabId, { showUndo: true });
         return;
       }
       if (command === 'close-others') {
@@ -1623,7 +1623,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                   aria-label="Close tab"
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeTab(tab.id);
+                    closeTab(tab.id, { showUndo: true });
                   }}
                   className="theme-btn tab-close-btn"
                   style={{

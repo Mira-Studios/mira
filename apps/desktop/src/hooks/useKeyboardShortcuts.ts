@@ -15,7 +15,7 @@ interface UseKeyboardShortcutsProps {
   bookmarkAllTabs: () => void;
   openNewWindow: () => void;
   closeWindow: () => void;
-  closeTab: (id: string) => void;
+  closeTab: (id: string, options?: { showUndo?: boolean }) => void;
   moveActiveTabBy: (delta: -1 | 1) => void;
   navigateToNewTabPage: () => void;
   goBack: () => void;
@@ -290,7 +290,7 @@ export function useKeyboardShortcuts({
       if (isPrimaryModifier && !e.shiftKey && key === 'w') {
         e.preventDefault();
         e.stopPropagation();
-        if (activeId) closeTab(activeId);
+        if (activeId) closeTab(activeId, { showUndo: true });
         return;
       }
 
@@ -601,7 +601,7 @@ export function useKeyboardShortcuts({
         return;
       }
       if (action === 'close-tab') {
-        if (state.activeId) state.closeTab(state.activeId);
+        if (state.activeId) state.closeTab(state.activeId, { showUndo: true });
         return;
       }
       if (action === 'open-history') {

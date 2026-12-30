@@ -68,7 +68,7 @@ export default function FileEditor({ tab, active }: { tab: Tab; active: boolean 
       }
       if (data.type === 'save') void saveEditor(tab.id);
       if (data.type === 'reload') reloadTab(tab.id);
-      if (data.type === 'close') closeTab(tab.id);
+      if (data.type === 'close') closeTab(tab.id, { showUndo: true });
       if (data.type === 'open') openFile();
       if (data.type === 'definition' && typeof data.url === 'string' && data.url.startsWith('file:')) {
         if (data.position) setDefinitionPosition(data.url, data.position);

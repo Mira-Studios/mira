@@ -14,6 +14,7 @@ import PictureInPicture from './components/PictureInPicture';
 import FindBar from './components/FindBar';
 import TopBar from './components/TopBar';
 import RestoreTabsPrompt from './components/RestoreTabsPrompt';
+import CloseUndoNotice from './components/CloseUndoNotice';
 import SiteInteractionPrompts from './components/SiteInteractionPrompts';
 import ProfileEditor from './components/ProfileEditor';
 import ProfilePicker from './browser_pages/ProfilePicker';
@@ -526,6 +527,7 @@ function Browser() {
       </div>
 
       <RestoreTabsPrompt />
+      <CloseUndoNotice />
       <ProfileEditor />
       <WorkspaceEditor />
       <QuickNavigateEditor />
