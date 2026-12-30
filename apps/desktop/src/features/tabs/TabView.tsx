@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useTabs } from './TabsProvider';
+import { DRAW_TAB_EVENT } from './tabPreviewPolicy';
 import { selectPageFavicon } from './tabMetadata';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
@@ -506,6 +507,12 @@ export default function TabView() {
     return getThemeById(settings.themeId)?.mode ?? 'dark';
   });
   const [pageMenuState, setPageMenuState] = useState<PageContextMenuState | null>(null);
+  const [drawnTabId, setDrawnTabId] = useState<string | null>(null);
+  useEffect(() => {
+    const onDraw = (event: Event) => setDrawnTabId((event as CustomEvent<string | null>).detail);
+    window.addEventListener(DRAW_TAB_EVENT, onDraw);
+    return () => window.removeEventListener(DRAW_TAB_EVENT, onDraw);
+  }, []);
   const [externalErrorByTabId, setExternalErrorByTabId] = useState<
     Record<string, ExternalErrorState>
   >({});
@@ -1753,7 +1760,8 @@ export default function TabView() {
             style={{
               position: 'absolute',
               inset: 0,
-              visibility: isVisible ? 'visible' : 'hidden',
+              visibility: isVisible || tab.id === drawnTabId ? 'visible' : 'hidden',
+              zIndex: !isVisible && tab.id === drawnTabId ? -1 : undefined,
               pointerEvents: isVisible ? 'auto' : 'none',
               display: 'flex',
               flexDirection: 'column',

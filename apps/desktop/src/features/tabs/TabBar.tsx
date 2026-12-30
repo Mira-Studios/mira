@@ -3,6 +3,8 @@ import TabConnection from './TabConnection';
 import { TAB_GROUP_COLORS, type TabGroup } from '../../../electron/tabGroups';
 import { promptDialog } from '../../components/appDialogs';
 import TabFavicon from './TabFavicon';
+import TabPreview from './TabPreview';
+import { useSidebarSettings } from '../sidebar/useSidebarSettings';
 import { openQuickNavigateEditor } from '../quickNavigate/quickNavigate';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronDown, Plus, Volume2, VolumeX, X } from 'lucide-react';
@@ -189,6 +191,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const { tabPreviews } = useSidebarSettings();
   const prevTabCountRef = useRef(tabs.length);
   const tabElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
   useLayoutEffect(() => {
@@ -1431,7 +1434,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                 aria-label={tab.isPinned ? `Pinned tab: ${displayTitle}` : undefined}
                 aria-hidden={groupCollapsed || undefined}
                 inert={groupCollapsed || undefined}
-                title={tab.isPinned ? `Pinned: ${displayTitle}` : undefined}
+                title={tab.isPinned && !tabPreviews ? `Pinned: ${displayTitle}` : undefined}
                 onClick={() => {
                   if (isExiting) return;
                   if (suppressClickRef.current) return;
@@ -1586,7 +1589,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                 }}>
                 {(!tab.isPinned || isVertical || !showAudio) && <TabFavicon url={tab.url} src={displayFavicon} size={faviconSize} deferred={tab.restoreDeferred} />}
                 {!tab.isPinned && <span
-                  title={displayTitle}
+                  title={tabPreviews ? undefined : displayTitle}
                   className="tab-title"
                   style={{
                     flex: 1,
@@ -1738,6 +1741,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
           { type: 'item', label: 'Close Group', onSelect: () => { void runGroupCommand(groupMenu.id, 'close'); } },
         ] : []}
       />
+
+      {tabPreviews && !draggingTabId && !draggingGroupId && <TabPreview stripRef={scrollRef} vertical={isVertical} titleOf={getDisplayTitle} />}
 
       {/* Dragged tab overlay */}
       {draggingTabId && draggedTabPosition && !dragUsesNativeWindow && (() => {

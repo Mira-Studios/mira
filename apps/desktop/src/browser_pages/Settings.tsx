@@ -9,6 +9,7 @@ import appWordmark from '../assets/mira.png';
 import NewTabAppearanceSettings from './NewTabAppearanceSettings';
 import ProfileSettings from './ProfileSettings';
 import SidebarSettings from './SidebarSettings';
+import TabPreviewSetting from '../features/tabs/TabPreviewSetting';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
@@ -1962,6 +1963,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     <option value="right">Right</option>
                   </select>
                 </div>
+                <TabPreviewSetting />
                 <div className="settings-setting-row">
                   <label htmlFor="address-bar-position" className="settings-setting-meta"><span className="settings-setting-label">URL bar position</span></label>
                   <select id="address-bar-position" className="theme-input settings-select-input settings-select-limit settings-setting-control" value={addressBarPosition} onChange={event => { const next = event.currentTarget.value as AddressBarPosition; setAddressBarPosition(next); setSaveStatus('saving'); }}>

@@ -21,6 +21,7 @@ export const WORKSPACE_SETTING_KEYS = [
   'showNewTabBranding',
   'disableNewTabIntro',
   'tabStripPosition',
+  'tabPreviews',
   'verticalTabsAddressBarInTopBar',
   'addressBarPosition',
   'showBookmarkButton',

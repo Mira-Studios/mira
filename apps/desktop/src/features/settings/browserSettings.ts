@@ -70,6 +70,7 @@ export type BrowserSettings = {
   useThemeBackgroundImage: boolean;
   showNewTabSearch: boolean;
   showQuickNavigate: boolean;
+  tabPreviews: boolean;
   backgroundImageFit: 'cover' | 'contain' | 'stretch' | 'original' | 'tile';
   backgroundImagePositionX: number;
   backgroundImagePositionY: number;
@@ -127,6 +128,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   useThemeBackgroundImage: false,
   showNewTabSearch: true,
   showQuickNavigate: true,
+  tabPreviews: true,
   backgroundImageFit: 'cover',
   backgroundImagePositionX: 50,
   backgroundImagePositionY: 50,
@@ -510,6 +512,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     useThemeBackgroundImage: candidate.useThemeBackgroundImage === true,
     showNewTabSearch: candidate.showNewTabSearch !== false,
     showQuickNavigate: candidate.showQuickNavigate !== false,
+    tabPreviews: candidate.tabPreviews !== false,
     backgroundImageFit: ['cover', 'contain', 'stretch', 'original', 'tile'].includes(candidate.backgroundImageFit ?? '')
       ? candidate.backgroundImageFit! : 'cover',
     backgroundImagePositionX: typeof candidate.backgroundImagePositionX === 'number' && Number.isFinite(candidate.backgroundImagePositionX)
