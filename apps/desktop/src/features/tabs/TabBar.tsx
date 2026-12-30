@@ -99,6 +99,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     closeTab,
     closeOtherTabs,
     closeTabsToRight,
+    sleepTabs,
+    sleepableTabIds,
     moveTabToIndex,
     newTabToRight,
     newTab,
@@ -117,6 +119,10 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   const groups = useMemo(() => [...new Map(tabs.flatMap(tab => tab.group ? [[tab.group.id, tab.group] as const] : [])).values()], [tabs]);
   const [groupMenu, setGroupMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const closeGroupMenu = useCallback(() => setGroupMenu(null), []);
+  // Sleep Other Tabs and Sleep Group pass every candidate. The sleep rules decide which ones sleep.
+  const otherTabIds = useCallback((tabId: string) => tabs.flatMap(tab => tab.id === tabId ? [] : [tab.id]), [tabs]);
+  const groupMemberIds = useCallback((groupId: string) => tabs.flatMap(tab => tab.group?.id === groupId ? [tab.id] : []), [tabs]);
+  const sleepOtherTabs = useCallback((tabId: string) => sleepTabs(otherTabIds(tabId), { skipAudible: true }), [otherTabIds, sleepTabs]);
   const runGroupCommand = useCallback(async (groupId: string, command: string) => {
     const group = groups.find(group => group.id === groupId);
     if (!group) return;
@@ -126,11 +132,12 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     } else if (command === 'toggle') updateTabGroup(groupId, { collapsed: !group.collapsed });
     else if (command === 'close') await closeTabGroup(groupId);
     else if (command === 'ungroup') ungroupTabs(groupId);
+    else if (command === 'sleep') sleepTabs(groupMemberIds(groupId), { skipAudible: true });
     else if (command.startsWith('color:')) {
       const color = command.slice(6) as TabGroup['color'];
       if (Object.hasOwn(TAB_GROUP_COLORS, color)) updateTabGroup(groupId, { color });
     }
-  }, [groups, updateTabGroup, ungroupTabs, closeTabGroup]);
+  }, [groups, updateTabGroup, ungroupTabs, closeTabGroup, sleepTabs, groupMemberIds]);
   const [tabMenuState, setTabMenuState] = useState<{ tabId: string; x: number; y: number } | null>(
     null,
   );
@@ -592,6 +599,18 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         type: 'item' as const, label: `Move to ${group.name || 'unnamed group'}`, onSelect: () => moveTabToGroup(tabMenuState.tabId, group.id),
       })),
       ...(tabs[tabIndex]?.group ? [{ type: 'item' as const, label: 'Remove from Group', onSelect: () => moveTabToGroup(tabMenuState.tabId) }] : []),
+      {
+        type: 'item',
+        label: 'Sleep Tab',
+        disabled: !sleepableTabIds([tabMenuState.tabId], { skipAudible: false }).length,
+        onSelect: () => sleepTabs([tabMenuState.tabId], { skipAudible: false }),
+      },
+      {
+        type: 'item',
+        label: 'Sleep Other Tabs',
+        disabled: !sleepableTabIds(otherTabIds(tabMenuState.tabId), { skipAudible: true }).length,
+        onSelect: () => sleepOtherTabs(tabMenuState.tabId),
+      },
       { type: 'separator' },
       {
         type: 'item',
@@ -627,6 +646,10 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     closeTab,
     closeOtherTabs,
     closeTabsToRight,
+    sleepTabs,
+    sleepableTabIds,
+    sleepOtherTabs,
+    otherTabIds,
     primaryShortcutLabel,
   ]);
 
@@ -668,6 +691,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         if (tab) openQuickNavigateEditor({ name: tab.title, url: tab.url, favicon: tab.favicon });
         return;
       }
+      if (command === 'sleep-tab') { sleepTabs([tabId], { skipAudible: false }); return; }
+      if (command === 'sleep-other-tabs') { sleepOtherTabs(tabId); return; }
       if (command === 'reload') {
         reloadTab(tabId);
         return;
@@ -692,7 +717,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
 
     ipc.on('tab-native-context-command', onNativeContextCommand);
     return () => ipc.off('tab-native-context-command', onNativeContextCommand);
-  }, [newTabToRight, reloadTab, unloadEditorTab, duplicateTab, toggleTabPinned, createTabGroup, moveTabToGroup, closeTab, closeOtherTabs, closeTabsToRight, orientation, tabs]);
+  }, [newTabToRight, reloadTab, unloadEditorTab, duplicateTab, toggleTabPinned, createTabGroup, moveTabToGroup, closeTab, closeOtherTabs, closeTabsToRight, sleepTabs, sleepOtherTabs, orientation, tabs]);
 
   useEffect(() => {
     if (!draggingTabId) return;
@@ -1413,7 +1438,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                   setTabMenuState(null);
                   if (nativeContextMenusEnabled && electron?.ipcRenderer) {
                     setGroupMenu(null);
-                    void electron.ipcRenderer.invoke<string | null>('tab-group-show-native-context-menu', group)
+                    void electron.ipcRenderer.invoke<string | null>('tab-group-show-native-context-menu', { group, canSleep: sleepableTabIds(groupMemberIds(group.id), { skipAudible: true }).length > 0 })
                       .then(command => { if (command) void runGroupCommand(group.id, command); }).catch(() => undefined);
                   } else setGroupMenu({ id: group.id, x: event.clientX, y: event.clientY });
                 }}
@@ -1499,6 +1524,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                         groups: groups.map(({ id, name }) => ({ id, name })),
                         isVertical,
                         isEditor: isEditorUrl(tab.url),
+                        canSleepTab: sleepableTabIds([tab.id], { skipAudible: false }).length > 0,
+                        canSleepOthers: sleepableTabIds(otherTabIds(tab.id), { skipAudible: true }).length > 0,
                       })
                       .catch(() => undefined);
                     return;
@@ -1733,6 +1760,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
           { type: 'item', label: groups.find(group => group.id === groupMenu.id)?.collapsed ? 'Expand Group' : 'Collapse Group', onSelect: () => { void runGroupCommand(groupMenu.id, 'toggle'); } },
           { type: 'separator' },
           ...Object.keys(TAB_GROUP_COLORS).map(color => ({ type: 'item' as const, label: `${color[0].toUpperCase()}${color.slice(1)}${groups.find(group => group.id === groupMenu.id)?.color === color ? ' \u2713' : ''}`, onSelect: () => { void runGroupCommand(groupMenu.id, `color:${color}`); } })),
+          { type: 'item', label: 'Sleep Group', disabled: !sleepableTabIds(groupMemberIds(groupMenu.id), { skipAudible: true }).length, onSelect: () => { void runGroupCommand(groupMenu.id, 'sleep'); } },
           { type: 'separator' },
           { type: 'item', label: 'Ungroup Tabs', onSelect: () => { void runGroupCommand(groupMenu.id, 'ungroup'); } },
           { type: 'item', label: 'Close Group', onSelect: () => { void runGroupCommand(groupMenu.id, 'close'); } },

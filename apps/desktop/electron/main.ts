@@ -4422,7 +4422,8 @@ function setupWindowControlsHandlers() {
   ipcMain.handle('tab-group-show-native-context-menu', (event, payload: unknown) => {
     const hostWindow = BrowserWindow.fromWebContents(event.sender);
     if (!hostWindow || hostWindow.isDestroyed() || event.sender.hostWebContents) return null;
-    const group = normalizeTabGroup(payload);
+    const candidate = payload as { group?: unknown; canSleep?: unknown } | null;
+    const group = normalizeTabGroup(candidate?.group);
     if (!group) return null;
     return new Promise<string | null>((resolve) => {
       const menu = Menu.buildFromTemplate([
@@ -4432,6 +4433,7 @@ function setupWindowControlsHandlers() {
           label: color[0].toUpperCase() + color.slice(1), type: 'radio' as const, checked: group.color === color,
           click: () => resolve(`color:${color}`),
         })) },
+        { label: 'Sleep Group', enabled: candidate?.canSleep === true, click: () => resolve('sleep') },
         { type: 'separator' },
         { label: 'Ungroup Tabs', click: () => resolve('ungroup') },
         { label: 'Close Group', click: () => resolve('close') },
@@ -4455,6 +4457,8 @@ function setupWindowControlsHandlers() {
       groups?: unknown;
       isVertical?: unknown;
       isEditor?: unknown;
+      canSleepTab?: unknown;
+      canSleepOthers?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;
@@ -4511,6 +4515,8 @@ function setupWindowControlsHandlers() {
         ],
       },
       ...(groupId ? [{ label: 'Remove from Group', click: () => sendCommand('group-remove') }] : []),
+      { label: 'Sleep Tab', enabled: candidate.canSleepTab === true, click: () => sendCommand('sleep-tab') },
+      { label: 'Sleep Other Tabs', enabled: candidate.canSleepOthers === true, click: () => sendCommand('sleep-other-tabs') },
       { type: 'separator' },
       {
         label: 'Close',
