@@ -1,5 +1,6 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
+import { normalizeFingerprintSites } from '../../../electron/fingerprintSites';
 import { workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
@@ -89,6 +90,8 @@ export type BrowserSettings = {
   adBlockEnabled: boolean;
   youtubeAdBlockBetaEnabled: boolean;
   trackerBlockEnabled: boolean;
+  fingerprintProtection: boolean;
+  fingerprintOffSites: string[];
   quitOnLastWindowClose: boolean;
   openExternalLinksInNewWindow: boolean;
   showNewTabBranding: boolean;
@@ -146,6 +149,8 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   adBlockEnabled: false,
   youtubeAdBlockBetaEnabled: false,
   trackerBlockEnabled: false,
+  fingerprintProtection: false,
+  fingerprintOffSites: [],
   quitOnLastWindowClose: false,
   openExternalLinksInNewWindow: true,
   showNewTabBranding: false,
@@ -534,6 +539,8 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     devToolsOpenMode: normalizeDevToolsOpenMode(candidate.devToolsOpenMode),
     adBlockEnabled: normalizeAdBlockEnabled(candidate.adBlockEnabled),
     youtubeAdBlockBetaEnabled: candidate.youtubeAdBlockBetaEnabled === true,
+    fingerprintProtection: candidate.fingerprintProtection === true,
+    fingerprintOffSites: normalizeFingerprintSites(candidate.fingerprintOffSites),
     trackerBlockEnabled: normalizeTrackerBlockEnabled(
       candidate.trackerBlockEnabled,
       normalizeAdBlockEnabled(candidate.adBlockEnabled),

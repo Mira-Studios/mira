@@ -51,6 +51,7 @@ import GitButton from '../features/git/GitButton';
 import { useGitRepository } from '../features/git/GitProvider';
 import { useSidebarSettings } from '../features/sidebar/useSidebarSettings';
 import { saveBrowserSettings } from '../features/settings/browserSettings';
+import { FingerprintSiteSwitch } from '../features/fingerprint/Fingerprint';
 
 const MENU_ANIMATION_MS = 150;
 
@@ -1121,6 +1122,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
                 >
                   Manage Permissions for This Site
                 </button>
+                <FingerprintSiteSwitch url={activeUrl ?? ''} />
               </div>
             )}
           </div>

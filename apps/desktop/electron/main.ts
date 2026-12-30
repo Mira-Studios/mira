@@ -42,6 +42,7 @@ import { setupWindowSuspension, revealRestoredWindow } from './windowSuspension.
 import { normalizeWindowSuspensionSettings, type MinimizedWindowLifecycle } from './minimizedWindowLifecycle.ts';
 import { areWindowContentsIdle, hasWindowDownloads } from './windowSuspensionSafety.ts';
 import { setupWindowSuspensionFrames } from './windowSuspensionFrames.ts';
+import { setupFingerprintProtection } from './fingerprint.ts';
 import { applyYoutubeAdBeta, registerYoutubeAdPreload, setupYoutubeAdBlockingSettings } from './youtubeAdBlocking.ts';
 import {
   setupSiteInteractions, consumeUnloadDecision, confirmContentsClose, allowContentsClose,
@@ -6291,6 +6292,7 @@ app.whenReady().then(async () => {
   setupSitePermissionHandlers();
   setupUpdateHandlers();
   setupWebviewTabOpenHandler();
+  setupFingerprintProtection();
   setupAdBlocker();
   setupBlockingSettingsHandlers();
   setupMainFrameHttpErrorReporter();
