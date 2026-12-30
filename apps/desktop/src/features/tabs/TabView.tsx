@@ -4,6 +4,7 @@ import { useTabs } from './TabsProvider';
 import { selectPageFavicon } from './tabMetadata';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
+import { spellingFix } from '../../../electron/spellingPolicy';
 import { electron } from '../../electronBridge';
 import ContextMenu, { type ContextMenuEntry } from '../../components/ContextMenu';
 import DevToolsDock from '../../components/DevToolsDock';
@@ -82,6 +83,8 @@ interface WebviewContextMenuParams {
   srcURL?: string;
   mediaType?: string;
   isEditable?: boolean;
+  misspelledWord?: string;
+  dictionarySuggestions?: string[];
   editFlags?: WebviewContextMenuEditFlags;
 }
 
@@ -148,6 +151,8 @@ interface NormalizedContextMenuParams {
   srcURL: string;
   mediaType: string;
   isEditable: boolean;
+  misspelledWord: string;
+  dictionarySuggestions: string[];
   editFlags: NormalizedContextMenuEditFlags;
 }
 
@@ -281,6 +286,8 @@ function normalizeContextMenuParams(
     srcURL: typeof params?.srcURL === 'string' ? params.srcURL.trim() : '',
     mediaType: typeof params?.mediaType === 'string' ? params.mediaType.trim().toLowerCase() : '',
     isEditable: params?.isEditable === true,
+    misspelledWord: params?.misspelledWord ?? '',
+    dictionarySuggestions: params?.dictionarySuggestions ?? [],
     editFlags: {
       canUndo: editFlags?.canUndo ?? true,
       canRedo: editFlags?.canRedo ?? true,
@@ -1512,8 +1519,8 @@ export default function TabView() {
         return;
       }
 
-      if (command === 'copy-text') {
-        runWebviewContextAction('copy-text', { text }, { webContentsId });
+      if (command === 'copy-text' || command === 'replace-misspelling' || command === 'add-to-dictionary') {
+        runWebviewContextAction(command, { text }, { webContentsId });
         return;
       }
 
@@ -1595,7 +1602,14 @@ export default function TabView() {
     );
 
     if (params.isEditable) {
+      const misspelling = spellingFix(params);
       return [
+        ...(misspelling ? [
+          ...misspelling.suggestions.map((text) => item(text, () => runWebviewContextAction('replace-misspelling', { text }))),
+          ...(misspelling.suggestions.length ? [] : [item('No Spelling Suggestions', () => undefined, { disabled: true })]),
+          item('Add to Dictionary', () => runWebviewContextAction('add-to-dictionary', { text: misspelling.word })),
+          separator(),
+        ] : []),
         item('Undo', () => runWebviewContextAction('edit-undo'), {
           disabled: !params.editFlags.canUndo,
           shortcut: `${primaryShortcutLabel}+Z`,
