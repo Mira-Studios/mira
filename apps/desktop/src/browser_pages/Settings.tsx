@@ -12,6 +12,7 @@ import SidebarSettings from './SidebarSettings';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
+import { MutedSitesSetting } from '../features/mutedSites/MutedSites';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
@@ -2008,6 +2009,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     }}
                   />
                 </div>
+                {!electron?.isPrivate && <MutedSitesSetting />}
               </SettingsGroup>
 
               {!!importMessage && (

@@ -51,6 +51,7 @@ import {
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { setupFileEditors } from './fileEditors.ts';
+import { setupMutedSites } from './mutedSites.ts';
 import { setupBackgroundImages } from './backgroundImages.ts';
 import { setupGitRepositories } from './gitRepositories.ts';
 import { configureProfiles, setupProfiles } from './profiles.ts';
@@ -4455,6 +4456,8 @@ function setupWindowControlsHandlers() {
       groups?: unknown;
       isVertical?: unknown;
       isEditor?: unknown;
+      canMuteSite?: unknown;
+      isSiteMuted?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;
@@ -4502,6 +4505,10 @@ function setupWindowControlsHandlers() {
         label: isPinned ? 'Unpin Tab' : 'Pin Tab',
         click: () => sendCommand('toggle-pin'),
       },
+      ...(candidate.canMuteSite === true ? [{
+        label: candidate.isSiteMuted === true ? 'Unmute Site' : 'Mute Site',
+        click: () => sendCommand('toggle-site-mute'),
+      }] : []),
       { label: 'Add to Quick Navigate', click: () => sendCommand('quick-navigate') },
       {
         label: 'Add Tab to Group',
@@ -6289,6 +6296,7 @@ app.whenReady().then(async () => {
   setupDeviceConnections(getHostWindowForContents);
   setupPageZoom(getHostWindowForContents, (host) => activeWebContentsByWindow.get(host.id));
   setupSitePermissionHandlers();
+  setupMutedSites();
   setupUpdateHandlers();
   setupWebviewTabOpenHandler();
   setupAdBlocker();

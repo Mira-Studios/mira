@@ -27,6 +27,7 @@ import {
   resumeAnimations,
 } from './tabStateManagement';
 import { isLikelyAuthUrl } from './popupFlows';
+import { isMutedSite, isTabSilent, normalizeMutedSites, siteOf } from '../../../electron/mutedSitesPolicy';
 import { isEditorUrl, checkEditor, saveEditor, findInEditor } from '../editor/editorLifecycle';
 
 const SESSION_STORAGE_KEY = 'mira.session.tabs.v1';
@@ -131,8 +132,10 @@ type TabsContextType = {
   tabs: Tab[];
   tabAudioState: Record<string, { audible: boolean; muted: boolean }>;
   syncTabAudio: (id: string) => void;
-  restoreTabAudio: (id: string) => void;
+  restoreTabAudio: (id: string, url?: string) => void;
   toggleTabMuted: (id: string) => void;
+  mutedSites: string[];
+  toggleSiteMuted: (id: string) => void;
   isPageLoading: boolean;
   setTabLoading: (id: string, loading: boolean) => void;
   activeId: string;
@@ -1003,26 +1006,73 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     catch { /* The guest may still be attaching or closing. */ }
   }, [updateTabAudio]);
 
+  const [mutedSites, setMutedSites] = useState<string[]>(() => getBrowserSettings().mutedSites);
+  const mutedSitesRef = useRef(mutedSites);
+
+  // Private windows keep their muted sites for this session only, so they never save them.
+  const updateMutedSites = useCallback((next: string[]) => {
+    const sites = normalizeMutedSites(next);
+    mutedSitesRef.current = sites;
+    setMutedSites(sites);
+    if (!electron?.isPrivate) saveBrowserSettings({ mutedSites: sites });
+  }, []);
+
+  // Another window may change the list, and a private window never reads it back.
+  useEffect(() => {
+    if (electron?.isPrivate) return;
+    const refresh = () => {
+      const sites = getBrowserSettings().mutedSites;
+      if (sites.join() === mutedSitesRef.current.join()) return;
+      mutedSitesRef.current = sites;
+      setMutedSites(sites);
+    };
+    window.addEventListener(BROWSER_SETTINGS_CHANGED_EVENT, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      window.removeEventListener(BROWSER_SETTINGS_CHANGED_EVENT, refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
+
+  // The main process silences a muted site as soon as its page starts.
+  useEffect(() => {
+    void electron?.ipcRenderer.invoke('muted-sites-update', mutedSites).catch(() => undefined);
+  }, [mutedSites]);
+
+  // A tab is silent when it is muted itself or its site is muted. Its mute stays on the tab.
+  const restoreTabAudio = useCallback((id: string, url?: string) => {
+    const webview = webviewMap.current[id];
+    const tab = tabsRef.current.find(tab => tab.id === id);
+    if (!webview || !tab) return;
+    try {
+      webview.setAudioMuted?.(isTabSilent({ ...tab, url: url ?? tab.url }, mutedSitesRef.current));
+      syncTabAudio(id);
+    } catch { /* The guest may still be attaching or closing. */ }
+  }, [syncTabAudio]);
+
   const toggleTabMuted = useCallback((id: string) => {
     const webview = webviewMap.current[id];
     const tab = tabsRef.current.find(tab => tab.id === id);
     if (!tab) return;
-    const muted = !tab.isMuted;
+    const site = siteOf(tab.url);
+    // The speaker on a silenced site makes the tab audible by taking its site off the list.
+    const siteMuted = isMutedSite(tab.url, mutedSitesRef.current);
+    const muted = siteMuted ? false : !tab.isMuted;
+    if (siteMuted) updateMutedSites(mutedSitesRef.current.filter(item => item !== site));
     setTabs(current => current.map(tab => tab.id === id ? { ...tab, isMuted: muted } : tab));
     updateTabAudio(id, false, muted);
     try {
       webview?.setAudioMuted?.(muted);
       if (webview) syncTabAudio(id);
     } catch { /* A closing guest has no audio to control. */ }
-  }, [syncTabAudio, updateTabAudio]);
+  }, [syncTabAudio, updateTabAudio, updateMutedSites]);
 
-  const restoreTabAudio = useCallback((id: string) => {
-    const muted = tabsRef.current.find(tab => tab.id === id)?.isMuted === true;
-    try {
-      webviewMap.current[id]?.setAudioMuted?.(muted);
-      syncTabAudio(id);
-    } catch { /* The guest reapplies its saved mute state when ready. */ }
-  }, [syncTabAudio]);
+  const toggleSiteMuted = useCallback((id: string) => {
+    const site = siteOf(tabsRef.current.find(tab => tab.id === id)?.url);
+    if (!site) return;
+    const sites = mutedSitesRef.current;
+    updateMutedSites(sites.includes(site) ? sites.filter(item => item !== site) : [...sites, site]);
+  }, [updateMutedSites]);
 
   useEffect(() => {
     const ipc = electron?.ipcRenderer;
@@ -1975,6 +2025,11 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     }
   }, [tabs, activeId, getWebContentsIdForTab]);
 
+  // Runs after tabsRef is current, so every open tab, in this window, follows the list at once.
+  useEffect(() => {
+    for (const id of Object.keys(webviewMap.current)) restoreTabAudio(id);
+  }, [mutedSites, restoreTabAudio]);
+
   useEffect(() => {
     if (!tabs.length) {
       const replacement = createInitialTab(getBrowserSettings().newTabPage);
@@ -2693,6 +2748,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         syncTabAudio,
         restoreTabAudio,
         toggleTabMuted,
+        mutedSites,
+        toggleSiteMuted,
         activeId,
         newTab,
         newTabToRight,

@@ -10,6 +10,7 @@ import {
 } from 'electron';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
+import { isSiteMutedPage } from './mutedSites.ts';
 import { randomUUID } from 'node:crypto';
 import {
   clampPip,
@@ -497,10 +498,12 @@ export function setupPictureInPicture(options: {
       return;
     }
     if (!['play', 'pause', 'seek', 'mute', 'volume'].includes(value?.action ?? '')) return;
+    // A muted site stays silent: only the tab's own mute is undone here.
     if (
       value.action === 'mute' &&
       value.value === false &&
-      current.source.contents.isAudioMuted()
+      current.source.contents.isAudioMuted() &&
+      !isSiteMutedPage(current.source.contents)
     ) {
       current.source.contents.setAudioMuted(false);
       current.source.host.webContents.send('pip-tab-unmuted', current.source.contents.id);

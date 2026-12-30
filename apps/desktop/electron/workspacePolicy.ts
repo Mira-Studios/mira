@@ -9,6 +9,7 @@ export const WORKSPACE_SETTING_KEYS = [
   'layoutId',
   'animationsEnabled',
   'rawFileDarkModeEnabled',
+  'mutedSites',
   'nativeTextFieldContextMenu',
   'devToolsOpenMode',
   'backgroundImage',

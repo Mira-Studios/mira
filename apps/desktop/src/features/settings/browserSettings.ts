@@ -1,6 +1,7 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
 import { workspaceSettings } from '../../../electron/workspacePolicy';
+import { normalizeMutedSites } from '../../../electron/mutedSitesPolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
@@ -74,6 +75,7 @@ export type BrowserSettings = {
   backgroundImagePositionX: number;
   backgroundImagePositionY: number;
   rawFileDarkModeEnabled: boolean;
+  mutedSites: string[];
   animationsEnabled: boolean;
   nativeTextFieldContextMenu: boolean;
   layoutId: string;
@@ -131,6 +133,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   backgroundImagePositionX: 50,
   backgroundImagePositionY: 50,
   rawFileDarkModeEnabled: true,
+  mutedSites: [],
   animationsEnabled: false,
   nativeTextFieldContextMenu: true,
   layoutId: DEFAULT_LAYOUT_ID,
@@ -517,6 +520,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     backgroundImagePositionY: typeof candidate.backgroundImagePositionY === 'number' && Number.isFinite(candidate.backgroundImagePositionY)
       ? Math.min(100, Math.max(0, candidate.backgroundImagePositionY)) : 50,
     rawFileDarkModeEnabled: normalizeRawFileDarkModeEnabled(candidate.rawFileDarkModeEnabled),
+    mutedSites: normalizeMutedSites(candidate.mutedSites),
     animationsEnabled: normalizeAnimationsEnabled(candidate.animationsEnabled),
     nativeTextFieldContextMenu: normalizeNativeTextFieldContextMenu(
       candidate.nativeTextFieldContextMenu,
