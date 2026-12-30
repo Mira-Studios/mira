@@ -74,13 +74,16 @@ export async function startMira(name: string, env: NodeJS.ProcessEnv = {}) {
     await until(() => fs.existsSync(path.join(root, 'default-ready.json')), 'Mira starts');
     await windowReady();
   }
+  const running = () => child.exitCode === null && child.signalCode === null;
   async function quit() {
+    if (!running()) return;
     await command('quit').catch(() => undefined);
-    await until(() => child.exitCode !== null || child.signalCode !== null, 'Mira quits').catch(() => child.kill());
+    // Mira treats a polite signal as a request to quit, which it may just have ignored.
+    await until(() => !running(), 'Mira quits').catch(() => child.kill('SIGKILL'));
   }
   await launch();
   return {
-    root, data, until, command, evaluate, invoke, inPage, windowCount, windowReady, launch, quit,
+    root, data, until, command, evaluate, invoke, inPage, windowCount, windowReady, launch, quit, running,
     /** Reads a file of the default profile. */
     profileFile: (file: string) => JSON.parse(fs.readFileSync(path.join(data, 'Profiles/default', file), 'utf8')),
     click: (selector: string, index = 0) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`, index),
