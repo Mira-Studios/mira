@@ -12,6 +12,7 @@ import {
   getTabSleepAfterMs,
   type StartupRestoreBehavior,
 } from '../settings/browserSettings';
+import { getAddressUrl } from '../history/addressInput';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
 import { useBookmarks } from '../bookmarks/BookmarksProvider';
 import miraLogo from '../../assets/mira_logo.png';
@@ -230,11 +231,12 @@ const IPC_OPEN_TAB_ACTIVATE_DELAY_MS = 110;
  */
 function isNewTabUrl(url: string, defaultTabUrl: string): boolean {
   const normalized = url.trim().toLowerCase();
-  return normalized === 'mira://newtab' || normalized === defaultTabUrl.trim().toLowerCase();
+  return normalized === 'mira://newtab' || normalized === normalizeTabNavigationUrl(defaultTabUrl).toLowerCase();
 }
 
-function createInitialTab(url: string): Tab {
+function createInitialTab(address: string): Tab {
   const now = Date.now();
+  const url = normalizeTabNavigationUrl(address);
   return {
     id: crypto.randomUUID(),
     url,
@@ -278,6 +280,12 @@ function isMailtoNavigationUrl(url: string): boolean {
 function normalizeTabNavigationUrl(url: string): string {
   const trimmed = url.trim();
   if (!trimmed) return '';
+
+  // Bookmarks and the new tab page may have been entered without "https://".
+  if (/^(localhost|[^:/?#\s]+\.[^:/?#\s]+)(:\d|[/?#]|$)/i.test(trimmed)) {
+    const address = getAddressUrl(trimmed);
+    if (address) return address;
+  }
 
   try {
     const parsed = new URL(trimmed);
