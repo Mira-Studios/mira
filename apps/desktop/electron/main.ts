@@ -56,6 +56,8 @@ import { setupGitRepositories } from './gitRepositories.ts';
 import { configureProfiles, setupProfiles } from './profiles.ts';
 import { WorkspaceStore } from './workspaceStore.ts';
 import { workspaceSettings } from './workspacePolicy.ts';
+import { copySpellingLanguages, setupSpelling } from './spelling.ts';
+import { spellingFix } from './spellingPolicy.ts';
 import { setupPictureInPicture } from './pictureInPicture.ts';
 import { setupQuickNavigate } from './quickNavigate.ts';
 let pictureInPicture: ReturnType<typeof setupPictureInPicture> | undefined;
@@ -4788,7 +4790,14 @@ function setupWindowControlsHandlers() {
 
     let template: MenuItemConstructorOptions[] = [];
     if (isEditable) {
+      const misspelling = spellingFix(rawParams);
       template = [
+        ...(misspelling ? [
+          ...misspelling.suggestions.map((text) => menuItem(text.replace(/&/g, '&&'), 'replace-misspelling', { extra: { text } })),
+          ...(misspelling.suggestions.length ? [] : [{ label: 'No Spelling Suggestions', enabled: false }]),
+          menuItem('Add to Dictionary', 'add-to-dictionary', { extra: { text: misspelling.word } }),
+          { type: 'separator' as const },
+        ] : []),
         menuItem('Undo', 'edit-undo', {
           enabled: canUndo,
           accelerator: 'CommandOrControl+Z',
@@ -5062,6 +5071,12 @@ function setupWindowControlsHandlers() {
           if (!devTools.open(target, hostWindow)) return false;
           target.inspectElement(x, y);
           return true;
+        case 'replace-misspelling':
+          focusTargetForEditAction();
+          target.replaceMisspelling(text);
+          return true;
+        case 'add-to-dictionary':
+          return target.session.addWordToSpellCheckerDictionary(text);
         case 'edit-undo':
           focusTargetForEditAction();
           target.undo();
@@ -5689,6 +5704,7 @@ function createWindow(
     setupMainFrameHttpErrorReporter(privateSession);
     setupDeviceSession(privateSession);
     setupDownloadSession(privateSession);
+    copySpellingLanguages(privateSession);
   }
   const sourceBounds = sourceWindow && !sourceWindow.isDestroyed() ? sourceWindow.getBounds() : null;
   const restoreBounds = restoreSnapshot?.bounds;
@@ -6275,6 +6291,7 @@ app.whenReady().then(async () => {
     scope: host => workspaceByWindow.get(host.id) ?? 'profile',
   });
   setupWorkspaces();
+  setupSpelling();
   setupOpenTabHandlers({
     scope: win => setupWindows.has(win) || pictureInPicture?.isWindow(win.id) || isWebAppWindow(win.id) || onboardingWindowIds.has(win.id) || profilePickerWindowIds.has(win.id) ? null
       : privatePartitionsByWindow.get(win.id) ?? (workspaceByWindow.has(win.id) ? `workspace:${workspaceByWindow.get(win.id)}` : 'regular'),
