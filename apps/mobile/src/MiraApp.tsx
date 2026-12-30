@@ -624,9 +624,15 @@ function BrowserChrome({
   const [findValue, setFindValue] = useState('');
   const initialUrlHandledRef = useRef(false);
 
+  const currentAddress = activeTab?.url ?? settings.newTabPage;
+  const typingInTabRef = useRef<string | null>(null);
+
   useEffect(() => {
-    setAddressValue(activeTab?.url ?? settings.newTabPage);
-  }, [activeTab?.url, settings.newTabPage]);
+    // Keep what is being typed when the page changes its own address.
+    if (typingInTabRef.current && typingInTabRef.current === activeTab?.id) return;
+    typingInTabRef.current = null;
+    setAddressValue(currentAddress);
+  }, [activeTab?.id, currentAddress]);
 
   // Handle incoming URLs from external apps (when set as default browser)
   useEffect(() => {
@@ -661,13 +667,24 @@ function BrowserChrome({
           <View style={styles.row}>
             <TextInput
               value={addressValue}
-              onChangeText={setAddressValue}
+              onChangeText={(value) => {
+                typingInTabRef.current = activeTab?.id ?? null;
+                setAddressValue(value);
+              }}
+              onBlur={() => {
+                if (!typingInTabRef.current) return;
+                typingInTabRef.current = null;
+                setAddressValue(currentAddress);
+              }}
               placeholder="Search or enter address"
               placeholderTextColor={theme.colors.textDim}
               style={[styles.textInput, { flex: 1 }]}
               autoCapitalize="none"
               autoCorrect={false}
-              onSubmitEditing={() => navigate(addressValue)}
+              onSubmitEditing={() => {
+                typingInTabRef.current = null;
+                navigate(addressValue);
+              }}
             />
           </View>
         </View>
