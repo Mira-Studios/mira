@@ -9,7 +9,7 @@
 - [ ] Reader mode view
 - [ ] Built-in screenshot tool
 - [ ] Page translate
-- [ ] Password manager integration
+- [x] Password manager integration
 
 ## Anytime
 
