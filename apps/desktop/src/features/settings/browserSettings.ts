@@ -1,6 +1,7 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
 import { workspaceSettings } from '../../../electron/workspacePolicy';
+import { normalizeHiddenElements } from '../../../electron/hiddenElementsPolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
@@ -70,6 +71,7 @@ export type BrowserSettings = {
   useThemeBackgroundImage: boolean;
   showNewTabSearch: boolean;
   showQuickNavigate: boolean;
+  hiddenElements: string[];
   backgroundImageFit: 'cover' | 'contain' | 'stretch' | 'original' | 'tile';
   backgroundImagePositionX: number;
   backgroundImagePositionY: number;
@@ -127,6 +129,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   useThemeBackgroundImage: false,
   showNewTabSearch: true,
   showQuickNavigate: true,
+  hiddenElements: [],
   backgroundImageFit: 'cover',
   backgroundImagePositionX: 50,
   backgroundImagePositionY: 50,
@@ -510,6 +513,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     useThemeBackgroundImage: candidate.useThemeBackgroundImage === true,
     showNewTabSearch: candidate.showNewTabSearch !== false,
     showQuickNavigate: candidate.showQuickNavigate !== false,
+    hiddenElements: normalizeHiddenElements(candidate.hiddenElements),
     backgroundImageFit: ['cover', 'contain', 'stretch', 'original', 'tile'].includes(candidate.backgroundImageFit ?? '')
       ? candidate.backgroundImageFit! : 'cover',
     backgroundImagePositionX: typeof candidate.backgroundImagePositionX === 'number' && Number.isFinite(candidate.backgroundImagePositionX)

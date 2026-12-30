@@ -18,6 +18,7 @@ export const WORKSPACE_SETTING_KEYS = [
   'backgroundImagePositionY',
   'showNewTabSearch',
   'showQuickNavigate',
+  'hiddenElements',
   'showNewTabBranding',
   'disableNewTabIntro',
   'tabStripPosition',

@@ -40,6 +40,7 @@ import {
   getSearchUrlFromInput,
 } from '../features/settings/browserSettings';
 import { markPendingHttpsUpgrade, toHttpsUrlFromHttp } from '../features/security/unsecureSitePolicy';
+import { HiddenOnSite } from '../features/hiddenElements/HiddenElements';
 import { electron } from '../electronBridge';
 import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '../features/history/clientHistory';
 import { getAddressUrl } from '../features/history/addressInput';
@@ -1110,6 +1111,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
               <div className="site-settings-panel-empty">{activePageInfo.statusLabel}</div>
             ) : (
               <div className="site-settings-panel-content">
+                <HiddenOnSite url={activeUrl ?? ''} />
                 {/* Button to open settings */}
                 <button
                   type="button"

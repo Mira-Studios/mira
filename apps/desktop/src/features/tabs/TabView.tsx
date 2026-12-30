@@ -4,6 +4,8 @@ import { useTabs } from './TabsProvider';
 import { selectPageFavicon } from './tabMetadata';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
+import { hiddenElementsSite } from '../../../electron/hiddenElementsPolicy';
+import { hideElement } from '../hiddenElements/HiddenElements';
 import { electron } from '../../electronBridge';
 import ContextMenu, { type ContextMenuEntry } from '../../components/ContextMenu';
 import DevToolsDock from '../../components/DevToolsDock';
@@ -1512,6 +1514,11 @@ export default function TabView() {
         return;
       }
 
+      if (command === 'hide-element') {
+        void hideElement(webContentsId);
+        return;
+      }
+
       if (command === 'copy-text') {
         runWebviewContextAction('copy-text', { text }, { webContentsId });
         return;
@@ -1714,6 +1721,7 @@ export default function TabView() {
       }),
       item('Print', () => printPage(), { shortcut: `${primaryShortcutLabel}+P` }),
       separator(),
+      ...(hiddenElementsSite(params.pageURL) ? [item('Hide Element…', () => void hideElement(pageMenuState.webContentsId))] : []),
       item('View Source', () =>
         openInNewTabFromMenu(`view-source:${sourceUrl}`, undefined, pageMenuState.tabId), {
         disabled: !sourceUrl,
