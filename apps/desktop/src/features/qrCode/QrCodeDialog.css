@@ -1,0 +1,42 @@
+.site-interaction.theme-panel.qr-code-dialog {
+  width: 320px;
+  text-align: center;
+}
+.qr-code-heading {
+  display: flex;
+  justify-content: flex-end;
+}
+.qr-code-image {
+  width: 216px;
+  margin: 4px auto 16px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.qr-code-image svg {
+  display: block;
+  width: 216px;
+  height: 216px;
+}
+.qr-code-message {
+  margin: 24px 0;
+  color: var(--text2);
+  font-size: 14px;
+}
+.qr-code-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.qr-code-address {
+  margin: 4px 0 16px;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  max-height: 5.6em;
+  overflow-y: auto;
+}
+.qr-code-dialog .site-interaction-actions {
+  justify-content: center;
+}

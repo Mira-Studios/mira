@@ -4455,6 +4455,7 @@ function setupWindowControlsHandlers() {
       groups?: unknown;
       isVertical?: unknown;
       isEditor?: unknown;
+      isWebPage?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;
@@ -4498,6 +4499,7 @@ function setupWindowControlsHandlers() {
         label: 'Duplicate',
         click: () => sendCommand('duplicate'),
       },
+      ...(candidate.isWebPage === true ? [{ label: 'Show QR Code', click: () => sendCommand('show-qr-code') }] : []),
       {
         label: isPinned ? 'Unpin Tab' : 'Pin Tab',
         click: () => sendCommand('toggle-pin'),
@@ -4751,6 +4753,13 @@ function setupWindowControlsHandlers() {
     const resolvedLinkUrl = resolveContextMenuUrl(linkURL, pageURL);
     const resolvedSourceUrl = resolveContextMenuUrl(sourceUrl, pageURL);
     const viewSourceUrl = resolvedSourceUrl ? `view-source:${resolvedSourceUrl}` : '';
+    const pageIsWebPage = (() => {
+      try {
+        return ['http:', 'https:'].includes(new URL(pageURL).protocol);
+      } catch {
+        return false;
+      }
+    })();
 
     const sendCommand = (command: string, extra?: Record<string, unknown>) => {
       hostWindow.webContents.send('webview-native-context-command', {
@@ -4894,6 +4903,7 @@ function setupWindowControlsHandlers() {
             baseUrl: pageURL,
           },
         }),
+        ...(pageIsWebPage ? [menuItem('Show QR Code', 'show-qr-code')] : []),
         inspectEntry,
       ];
     }

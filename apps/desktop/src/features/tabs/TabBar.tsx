@@ -4,6 +4,7 @@ import { TAB_GROUP_COLORS, type TabGroup } from '../../../electron/tabGroups';
 import { promptDialog } from '../../components/appDialogs';
 import TabFavicon from './TabFavicon';
 import { openQuickNavigateEditor } from '../quickNavigate/quickNavigate';
+import { isWebPageUrl, openQrCode } from '../qrCode/qrCode';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronDown, Plus, Volume2, VolumeX, X } from 'lucide-react';
 import { useTabs } from './TabsProvider';
@@ -577,6 +578,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         label: 'Duplicate',
         onSelect: () => duplicateTab(tabMenuState.tabId),
       },
+      ...(isWebPageUrl(tabs[tabIndex]?.url || '') ? [{ type: 'item' as const, label: 'Show QR Code', onSelect: () => openQrCode(tabMenuState.tabId) }] : []),
       {
         type: 'item',
         label: tabs[tabIndex]?.isPinned ? 'Unpin Tab' : 'Pin Tab',
@@ -675,6 +677,10 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
       if (command === 'unload-editor') { unloadEditorTab(tabId); return; }
       if (command === 'duplicate') {
         duplicateTab(tabId);
+        return;
+      }
+      if (command === 'show-qr-code') {
+        openQrCode(tabId);
         return;
       }
       if (command === 'close') {
@@ -1498,6 +1504,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                         groupId: tab.group?.id,
                         groups: groups.map(({ id, name }) => ({ id, name })),
                         isVertical,
+                        isWebPage: isWebPageUrl(tab.url),
                         isEditor: isEditorUrl(tab.url),
                       })
                       .catch(() => undefined);
