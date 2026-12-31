@@ -385,8 +385,12 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
       return pathname;
     } catch { return activeUrl; }
   }, [isEditor, activeUrl]);
+  /** The tab whose address is being typed, so that a page changing its address does not replace it. */
+  const typingInTabRef = useRef<string | null>(null);
   useEffect(() => {
     if (!activeUrl) return;
+    if (typingInTabRef.current === activeId && document.activeElement === addressInputRef.current) return;
+    typingInTabRef.current = null;
 
     if (activeUrl === getBrowserSettings().newTabPage) {
       setInput('');
@@ -396,7 +400,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     setSuggestionsDismissed(true);
     setSelectedSuggestion(-1);
     completedSuggestionRef.current = null;
-  }, [activeUrl, activeId, editorPath]);
+  }, [activeUrl, activeId, editorPath, addressInputRef]);
 
   const activePageInfo = readSiteSettingsPageInfo(activeTab?.url);
   const activePermissionRequest = permissionRequests.find(request => request.webContentsId === getWebContentsIdForTab(activeId)) ?? null;
@@ -859,6 +863,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
           value={input}
           onChange={(e) => {
             completedSuggestionRef.current = null;
+            typingInTabRef.current = activeId;
             setInput(e.target.value);
             setSuggestionsDismissed(false);
             setSelectedSuggestion(-1);
