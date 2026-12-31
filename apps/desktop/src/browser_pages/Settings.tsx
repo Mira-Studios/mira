@@ -15,6 +15,7 @@ import WorkspaceDetails from './WorkspaceDetails';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
+import DownloadFolderSettings from '../features/downloads/DownloadFolderSettings';
 import { clearHistoryEntries } from '../features/history/clientHistory';
 import { HISTORY_RETENTION_OPTIONS, normalizeHistoryRetentionDays } from '../../electron/historyPolicy';
 import {
@@ -1267,6 +1268,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                   <button type="button" className="theme-btn theme-btn-nav settings-btn-pad" aria-label="Import browser data" onClick={() => navigate('mira://Import')}>Import</button>
                 </div>
               </SettingsGroup>}
+              {!electron?.isPrivate && !workspaceMode && <DownloadFolderSettings />}
               <SettingsGroup>
                 <div className="settings-card-header">
                   <h3 className="settings-card-title">New Tab</h3>
