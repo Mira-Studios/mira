@@ -3274,13 +3274,14 @@ function setupSitePermissionHandlers() {
     const hostWindow = BrowserWindow.fromWebContents(host);
     if (!await confirmContentsClose(target)) return false;
     if (target.isDestroyed()) return true;
-    await allowContentsClose(target);
+    const responsive = await allowContentsClose(target);
+    if (target.isDestroyed()) return true;
     pendingWebviewCloseRequestsByWebContentsId.set(webContentsId, {
       type: 'tab',
       tabId,
       hostWindowId: hostWindow && !hostWindow.isDestroyed() ? hostWindow.id : null,
     });
-    target.close({ waitForBeforeUnload: true });
+    target.close({ waitForBeforeUnload: responsive });
     return true;
   });
 
