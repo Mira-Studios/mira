@@ -28,7 +28,12 @@ test('caps suggestions at five including the typed search option', () => {
 });
 
 test('normalizes IP addresses for navigation and rejects control characters', () => {
-  assert.equal(getAddressUrl('::1'), 'https://[::1]/');
+  assert.equal(getAddressUrl('::1'), 'http://[::1]/');
+  // Local servers rarely serve HTTPS, but an explicit scheme always wins.
+  assert.equal(getAddressUrl('localhost:3000/app'), 'http://localhost:3000/app');
+  assert.equal(getAddressUrl('127.0.0.1:8080'), 'http://127.0.0.1:8080/');
+  assert.equal(getAddressUrl('https://localhost:3000'), 'https://localhost:3000/');
+  assert.equal(getAddressUrl('example.com'), 'https://example.com/');
   assert.equal(getAddressUrl('192.168.1.1:8080/path'), 'https://192.168.1.1:8080/path');
   assert.equal(getAddressUrl('https://exam\u0000ple.com'), null);
   assert.equal(getAddressUrl('https://example.com:65536'), null);

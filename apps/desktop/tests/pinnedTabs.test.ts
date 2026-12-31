@@ -7,7 +7,7 @@ test('pins stay before regular tabs after insertion, drag reorder, and restore',
   const regular = { id: 'regular', isPinned: false };
   const otherPin = { id: 'other-pin', isPinned: true };
   assert.deepEqual(orderPinnedTabs([regular, pinned, otherPin]).map(tab => tab.id), ['pin', 'other-pin', 'regular']);
-  const restored = orderPinnedTabs(JSON.parse(JSON.stringify([regular, pinned, otherPin])));
+  const restored = orderPinnedTabs(JSON.parse(JSON.stringify([regular, pinned, otherPin])) as typeof pinned[]);
   assert.equal(restored[0].title, pinned.title);
   assert.equal(restored[0].favicon, pinned.favicon);
   assert.equal(restored[0].isPinned, true);

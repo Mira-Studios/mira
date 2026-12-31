@@ -322,21 +322,6 @@ export async function setupWebApps(options: {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
       console.error('Could not load installed web apps:', error);
   }
-  // Migrate the old visible hash suffix without changing the app's internal identity.
-  for (const item of [...installed.values()]) {
-    try {
-      const launcherName = await chooseLauncherName(item);
-      const updated = { ...item, launcherName };
-      if (process.platform === 'darwin') await saveIcon(updated).catch(() => undefined);
-      // Refresh arguments and icon paths after migration, on every platform.
-      await createShortcut(updated);
-      if (launcherName !== item.launcherName) await persistChange(item.id, updated);
-      const legacy = shortcutPath(item, true);
-      if (legacy !== shortcutPath(updated)) await removeOwnedShortcut(legacy, item);
-    } catch (error) {
-      console.error(`Could not update the launcher for ${item.name}:`, error);
-    }
-  }
   const authorizedShell = (sender: WebContents) => {
     const host = options.getHost(sender);
     return (
@@ -634,6 +619,36 @@ export async function setupWebApps(options: {
   };
   webAppsInitialized = true;
   for (const key of pendingLaunches.splice(0)) openInstalledApp(key);
+  // Icons may need a download, so the first window does not wait for this.
+  void refreshLaunchers();
+}
+
+/** Updates launchers after a move or migration, without changing an app's internal identity. */
+async function refreshLaunchers(): Promise<void> {
+  for (const { id, name } of [...installed.values()]) {
+    try {
+      if (process.platform === 'darwin') {
+        const item = installed.get(id);
+        const icon = path.join(root(), appKey(id), 'icon.icns');
+        if (item && !(await fs.access(icon).then(() => true, () => false))) await saveIcon(item).catch(() => undefined);
+      }
+      const item = installed.get(id);
+      if (!item || pendingInstalls.has(id)) continue;
+      pendingInstalls.add(id);
+      try {
+        const updated = { ...item, launcherName: await chooseLauncherName(item) };
+        // Refresh arguments and icon paths after migration, on every platform.
+        await createShortcut(updated);
+        if (updated.launcherName !== item.launcherName) await persistChange(id, updated);
+        const legacy = shortcutPath(item, true);
+        if (legacy !== shortcutPath(updated)) await removeOwnedShortcut(legacy, item);
+      } finally {
+        pendingInstalls.delete(id);
+      }
+    } catch (error) {
+      console.error(`Could not update the launcher for ${name}:`, error);
+    }
+  }
 }
 
 let openInstalledApp: (key: string) => boolean = () => false;
