@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Linking,
   Modal,
   Pressable,
@@ -652,6 +653,18 @@ function BrowserChrome({
       subscription.remove();
     };
   }, [newTab]);
+
+  // Android's Back button leaves the app only when there is nothing to go back to.
+  const canGoBack = !!activeTab?.canGoBack;
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tabSheetOpen) setTabSheetOpen(false);
+      else if (canGoBack) goBack();
+      else return false;
+      return true;
+    });
+    return () => subscription.remove();
+  }, [tabSheetOpen, canGoBack, goBack]);
 
   return (
     <SafeAreaView style={styles.page}>
