@@ -33,6 +33,7 @@ import {
   type TabSleepMode,
   type TabStripPosition,
 } from '../features/settings/browserSettings';
+import SearchSuggestionsSetting from '../features/settings/SearchSuggestionsSetting';
 import { applyTheme } from '../features/themes/applyTheme';
 import {
   deleteCustomTheme,
@@ -1560,6 +1561,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     ))}
                   </select>
                 </div>
+                <SearchSuggestionsSetting />
               </SettingsGroup>
               <SettingsGroup>
                 <div className="settings-card-header">

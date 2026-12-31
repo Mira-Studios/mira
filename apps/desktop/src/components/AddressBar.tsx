@@ -46,6 +46,7 @@ import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '
 import { getAddressUrl } from '../features/history/addressInput';
 import { getAddressSuggestions, type AddressSuggestion } from '../features/history/addressSuggestions';
 import type { OpenTab } from '../../electron/openTabs';
+import { useSearchSuggestions } from '../features/history/useSearchSuggestions';
 import { isEditorUrl, saveEditor } from '../features/editor/editorLifecycle';
 import FileTypeIcon from '../features/tabs/FileTypeIcon';
 import GitButton from '../features/git/GitButton';
@@ -204,9 +205,10 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
   }, [side, addressFocused]);
   const expandedAddressWidth = side && addressFocused && input.trim().length > 0 ? outwardWidth : null;
   const suggestionsId = useId();
+  const searchSuggestions = useSearchSuggestions(input, addressFocused && !suggestionsDismissed);
   const suggestions = useMemo(
-    () => getAddressSuggestions(input, bookmarks, historyEntries, [...tabs, ...otherWindowTabs], activeId),
-    [input, bookmarks, historyEntries, tabs, otherWindowTabs, activeId],
+    () => [...getAddressSuggestions(input, bookmarks, historyEntries, [...tabs, ...otherWindowTabs], activeId), ...searchSuggestions],
+    [input, bookmarks, historyEntries, tabs, otherWindowTabs, activeId, searchSuggestions],
   );
   const suggestionsOpen = addressFocused && !suggestionsDismissed && suggestions.length > 0;
   const selectedIndex = selectedSuggestion < suggestions.length ? selectedSuggestion : -1;

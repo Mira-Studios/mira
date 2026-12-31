@@ -38,6 +38,7 @@ import { appendFileSync, promises as fs, readFileSync, statSync, writeFileSync }
 import { SessionStore } from './sessionStore.ts';
 import os from 'node:os';
 import { isExplicitPopupRequest } from './popupPolicy.ts';
+import { setupSearchSuggestions } from './searchSuggestions.ts';
 import { setupDeviceConnections, setupDeviceSession, hasWindowDeviceActivity } from './deviceConnections.ts';
 import { setupPageZoom } from './pageZoom.ts';
 import { createDevToolsController } from './devTools.ts';
@@ -6052,6 +6053,7 @@ app.whenReady().then(async () => {
   const recentlyClosedExpiryTimer = setInterval(expireRecentlyClosed, 60_000);
   recentlyClosedExpiryTimer.unref();
   setupHistoryHandlers();
+  setupSearchSuggestions(isPrivateContents);
   setupVersionExposure();
   setupVersionHandlers();
   setupPerformanceHandlers();
