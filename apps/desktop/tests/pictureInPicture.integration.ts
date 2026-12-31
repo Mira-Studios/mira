@@ -49,7 +49,7 @@ await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const url = `http://127.0.0.1:${address.port}/`;
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
   MIRA_PROFILE_TEST_CONTROL: root,
