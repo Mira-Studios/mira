@@ -12,12 +12,12 @@ import SidebarSettings from './SidebarSettings';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
-import { DarkPagesSetting } from '../features/darkPages/DarkPages';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
 import { clearHistoryEntries } from '../features/history/clientHistory';
 import { HISTORY_RETENTION_OPTIONS, normalizeHistoryRetentionDays } from '../../electron/historyPolicy';
+import { DarkPagesSetting } from '../features/darkPages/DarkPages';
 import {
   DEFAULT_BROWSER_SETTINGS,
   BROWSER_SETTINGS_CHANGED_EVENT,
