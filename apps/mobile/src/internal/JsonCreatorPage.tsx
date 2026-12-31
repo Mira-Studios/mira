@@ -26,8 +26,12 @@ export default function JsonCreatorPage({
 
   useEffect(() => {
     setJsonText(initialJson);
+  }, [initialJson]);
+
+  // `getCustomItems` is a new function on every render, which must not discard the pasted text.
+  useEffect(() => {
     setCustomItems(getCustomItems());
-  }, [getCustomItems, initialJson]);
+  }, [getCustomItems]);
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.pageScroll}>

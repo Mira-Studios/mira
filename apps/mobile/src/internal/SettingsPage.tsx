@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
   Switch as RNSwitch,
   Text,
   TextInput,
+  type TextInputProps,
   View,
   Pressable,
   Modal,
@@ -199,6 +200,109 @@ function SettingsDropdown<T extends string>({
   );
 }
 
+function SettingsHeader({ theme, title, onBack }: { theme: MobileTheme; title: string; onBack?: () => void }) {
+  return (
+    <View style={{ marginBottom: 16 }}>
+      {onBack && (
+        <Pressable
+          onPress={onBack}
+          style={{ paddingVertical: 6, paddingRight: 12, paddingLeft: 2, marginBottom: 8 }}
+        >
+          <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colors.accent }}>← Back</Text>
+        </Pressable>
+      )}
+      <Text style={{ fontSize: 30, fontWeight: '700', color: theme.colors.text, marginBottom: 4 }}>{title}</Text>
+      {!onBack && (
+        <Text style={{ fontSize: 13, color: theme.colors.textMuted, lineHeight: 18 }}>
+          Customize your browsing experience
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function SectionPage({ theme, title, children }: { theme: MobileTheme; title: string; children: React.ReactNode }) {
+  const { navigate } = useTabs();
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={{ padding: 16 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <SettingsHeader
+        theme={theme}
+        title={title}
+        onBack={() => navigate('mira://settings', undefined, { skipInputNormalization: true })}
+      />
+      {children}
+    </ScrollView>
+  );
+}
+
+function SettingsCard({
+  theme,
+  title,
+  description,
+  children,
+}: {
+  theme: MobileTheme;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View
+      style={{
+        borderRadius: theme.metrics.panelRadius,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface,
+        padding: 14,
+        marginBottom: 12,
+      }}
+    >
+      <View style={{ marginBottom: 12 }}>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colors.text, lineHeight: 20 }}>
+          {title}
+        </Text>
+        {!!description && (
+          <Text style={{ marginTop: 4, fontSize: 13, color: theme.colors.textMuted, lineHeight: 18 }}>
+            {description}
+          </Text>
+        )}
+      </View>
+      <View style={{ gap: 8 }}>{children}</View>
+    </View>
+  );
+}
+
+/** Saves when editing ends, so a value that is not valid yet can be typed. */
+function SettingsTextInput({
+  value,
+  onSave,
+  ...props
+}: Omit<TextInputProps, 'value' | 'onChangeText' | 'onEndEditing'> & { value: string; onSave: (value: string) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const unsaved = useRef<{ text: string | null; save: (value: string) => void }>({ text: null, save: onSave });
+  unsaved.current = { text: typed, save: onSave };
+  // Leaving the page does not always end editing.
+  useEffect(() => () => {
+    if (unsaved.current.text !== null) unsaved.current.save(unsaved.current.text);
+  }, []);
+
+  return (
+    <TextInput
+      {...props}
+      value={typed ?? value}
+      onChangeText={setTyped}
+      onEndEditing={() => {
+        if (typed !== null) onSave(typed);
+        setTyped(null);
+      }}
+    />
+  );
+}
+
 export default function SettingsPage({
   theme,
   settings,
@@ -249,68 +353,9 @@ export default function SettingsPage({
     { value: 'discard', label: 'Discard (save memory)' },
   ];
 
-  const renderHeader = (title: string, showBack: boolean) => (
-    <View style={{ marginBottom: 16 }}>
-      {showBack && (
-        <Pressable
-          onPress={() => navigate('mira://settings', undefined, { skipInputNormalization: true })}
-          style={{ paddingVertical: 6, paddingRight: 12, paddingLeft: 2, marginBottom: 8 }}
-        >
-          <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colors.accent }}>← Back</Text>
-        </Pressable>
-      )}
-      <Text style={{ fontSize: 30, fontWeight: '700', color: theme.colors.text, marginBottom: 4 }}>{title}</Text>
-      {!showBack && (
-        <Text style={{ fontSize: 13, color: theme.colors.textMuted, lineHeight: 18 }}>
-          Customize your browsing experience
-        </Text>
-      )}
-    </View>
-  );
-
   const openSection = (id: SettingsSectionId) => {
     navigate(`mira://settings?section=${encodeURIComponent(id)}`, undefined, { skipInputNormalization: true });
   };
-
-  const SectionPage = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 16 }}>
-      {renderHeader(title, true)}
-      {children}
-    </ScrollView>
-  );
-
-  const SettingsCard = ({
-    title,
-    description,
-    children,
-  }: {
-    title: string;
-    description?: string;
-    children: React.ReactNode;
-  }) => (
-    <View
-      style={{
-        borderRadius: theme.metrics.panelRadius,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface,
-        padding: 14,
-        marginBottom: 12,
-      }}
-    >
-      <View style={{ marginBottom: 12 }}>
-        <Text style={{ fontSize: 16, fontWeight: '700', color: theme.colors.text, lineHeight: 20 }}>
-          {title}
-        </Text>
-        {!!description && (
-          <Text style={{ marginTop: 4, fontSize: 13, color: theme.colors.textMuted, lineHeight: 18 }}>
-            {description}
-          </Text>
-        )}
-      </View>
-      <View style={{ gap: 8 }}>{children}</View>
-    </View>
-  );
 
   const openDefaultBrowserSettings = async () => {
     if (Platform.OS !== 'android') {
@@ -342,7 +387,7 @@ export default function SettingsPage({
   if (!activeSection) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }} contentContainerStyle={{ padding: 16 }}>
-        {renderHeader('Settings', false)}
+        <SettingsHeader theme={theme} title="Settings" />
 
         <View
           style={{
@@ -387,12 +432,12 @@ export default function SettingsPage({
 
   if (activeSection === 'general') {
     return (
-      <SectionPage title="General">
-        <SettingsCard title="New Tab">
+      <SectionPage key="General" theme={theme} title="General">
+        <SettingsCard theme={theme} title="New Tab">
           <SettingRow theme={theme} label="New Tab URL">
-            <TextInput
+            <SettingsTextInput
               value={settings.newTabPage}
-              onChangeText={(value) => updateSettings({ newTabPage: value })}
+              onSave={(value) => updateSettings({ newTabPage: value })}
               placeholder={DEFAULT_BROWSER_SETTINGS.newTabPage}
               placeholderTextColor={theme.colors.textDim}
               style={{ ...styles.textInput, minWidth: 160, maxWidth: 220 }}
@@ -420,12 +465,12 @@ export default function SettingsPage({
           )}
         </SettingsCard>
 
-        <SettingsCard title="Tab Sleep">
+        <SettingsCard theme={theme} title="Tab Sleep">
           <SettingRow theme={theme} label="Sleep timeout">
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <TextInput
+              <SettingsTextInput
                 value={String(settings.tabSleepValue)}
-                onChangeText={(value) => {
+                onSave={(value) => {
                   const num = parseInt(value, 10);
                   if (!Number.isNaN(num)) {
                     updateSettings({ tabSleepValue: Math.max(1, num) });
@@ -457,7 +502,7 @@ export default function SettingsPage({
           </SettingRow>
         </SettingsCard>
 
-        <SettingsCard title="Browsing">
+        <SettingsCard theme={theme} title="Browsing">
           <SettingRow theme={theme} label="Enable ad blocking" description="Block known ad and marketing hosts">
             <SettingsToggle
               value={settings.adBlockEnabled}
@@ -479,8 +524,8 @@ export default function SettingsPage({
 
   if (activeSection === 'search') {
     return (
-      <SectionPage title="Search">
-        <SettingsCard title="Search">
+      <SectionPage key="Search" theme={theme} title="Search">
+        <SettingsCard theme={theme} title="Search">
           <SettingRow theme={theme} label="Default search engine">
             <SettingsDropdown
               value={settings.searchEngine}
@@ -505,14 +550,13 @@ export default function SettingsPage({
           {settings.searchEngineShortcutsEnabled && (
             <>
               <SettingRow theme={theme} label="Shortcut prefix" description="Character before each engine shortcut">
-                <TextInput
+                <SettingsTextInput
                   value={settings.searchEngineShortcutPrefix}
-                  onChangeText={(value) =>
-                    updateSettings({ searchEngineShortcutPrefix: value.replace(/\s+/g, '').slice(-1) })
-                  }
+                  onSave={(value) => updateSettings({ searchEngineShortcutPrefix: value.trim() })}
                   placeholder="!"
                   placeholderTextColor={theme.colors.textDim}
                   style={{ ...styles.textInput, width: 60, textAlign: 'center' }}
+                  selectTextOnFocus
                   maxLength={1}
                   autoCapitalize="none"
                 />
@@ -541,13 +585,13 @@ export default function SettingsPage({
                   <Text style={{ fontSize: 13, color: theme.colors.text, fontWeight: '600' }}>{entry.label}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <Text style={{ fontSize: 12, color: theme.colors.textDim }}>{entry.shortcut}</Text>
-                    <TextInput
+                    <SettingsTextInput
                       value={settings.searchEngineShortcutChars[entry.engine]}
-                      onChangeText={(value) =>
+                      onSave={(value) =>
                         updateSettings({
                           searchEngineShortcutChars: {
                             ...settings.searchEngineShortcutChars,
-                            [entry.engine]: value.replace(/\s+/g, '').toLowerCase().slice(-1),
+                            [entry.engine]: value.trim().toLowerCase(),
                           },
                         })
                       }
@@ -559,6 +603,7 @@ export default function SettingsPage({
                         marginLeft: 8,
                         minHeight: theme.metrics.controlHeight,
                       }}
+                      selectTextOnFocus
                       maxLength={1}
                       autoCapitalize="none"
                     />
@@ -574,8 +619,8 @@ export default function SettingsPage({
 
   if (activeSection === 'appearance') {
     return (
-      <SectionPage title="Appearance">
-        <SettingsCard title="Theme" description="Choose a color scheme for Mira.">
+      <SectionPage key="Appearance" theme={theme} title="Appearance">
+        <SettingsCard theme={theme} title="Theme" description="Choose a color scheme for Mira.">
           <SettingRow theme={theme} label="Active theme">
             <SettingsDropdown
               value={settings.themeId}
@@ -593,7 +638,7 @@ export default function SettingsPage({
           </SettingRow>
         </SettingsCard>
 
-        <SettingsCard title="Layout" description="Spacing, density, and proportions.">
+        <SettingsCard theme={theme} title="Layout" description="Spacing, density, and proportions.">
           <SettingRow theme={theme} label="Active layout">
             <SettingsDropdown
               value={settings.layoutId}
@@ -604,7 +649,7 @@ export default function SettingsPage({
           </SettingRow>
         </SettingsCard>
 
-        <SettingsCard title="Animations">
+        <SettingsCard theme={theme} title="Animations">
           <SettingRow theme={theme} label="Animations" description="Enable animations.">
             <SettingsToggle
               value={settings.animationsEnabled}
@@ -619,8 +664,8 @@ export default function SettingsPage({
 
   if (activeSection === 'privacy-security') {
     return (
-      <SectionPage title="Privacy & Security">
-        <SettingsCard title="Cookies and Site Data">
+      <SectionPage key="Privacy & Security" theme={theme} title="Privacy & Security">
+        <SettingsCard theme={theme} title="Cookies and Site Data">
           <SettingRow theme={theme} label="Allow cookies" description="Allow websites to store cookies and site data.">
             <SettingsToggle
               value={settings.cookiesEnabled}
@@ -634,8 +679,9 @@ export default function SettingsPage({
   }
 
   return (
-    <SectionPage title="App">
+    <SectionPage key="App" theme={theme} title="App">
       <SettingsCard
+        theme={theme}
         title="Default Browser"
         description="Set Mira as the default app for opening links."
       >
@@ -650,6 +696,7 @@ export default function SettingsPage({
       </SettingsCard>
 
       <SettingsCard
+        theme={theme}
         title="Updates"
         description="Check for app updates."
       >
