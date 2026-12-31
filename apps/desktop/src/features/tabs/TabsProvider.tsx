@@ -16,10 +16,10 @@ import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHisto
 import { useBookmarks } from '../bookmarks/BookmarksProvider';
 import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
-import { isAwakeSite } from './awakeSites';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
+import { isAwakeSite } from './awakeSites';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
 import {
   captureTabState,
@@ -2429,8 +2429,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
           }
 
           if (tab.id === pipSourceTabId || tab.restoreDeferred || tab.editorDirty || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) return tab;
-          const shouldSleep = now - tab.lastActiveAt >= tabSleepAfterMs && !isAwakeSite(tab.url, awakeSites);
-          if (shouldSleep && !tab.isSleeping) {
+          const shouldSleep = now - tab.lastActiveAt >= tabSleepAfterMs;
+          if (shouldSleep && !tab.isSleeping && !isAwakeSite(tab.url, awakeSites)) {
             changed = true;
             // Capture tab state before freezing (async operation)
             const webview = webviewMap.current[tab.id];
@@ -2464,14 +2464,14 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       }
 
       const now = Date.now();
-      const { awakeSites } = getBrowserSettings();
       let nextCheckInMs: number | null = null;
+      const { awakeSites } = getBrowserSettings();
 
       for (const tab of tabs) {
         if (tab.id === activeId || tab.id === pipSourceTabId || tab.isSleeping || tab.editorDirty || tab.restoreDeferred || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) continue;
         const remainingMs = Math.max(tab.lastActiveAt + tabSleepAfterMs - now, 0);
-        if ((nextCheckInMs === null || remainingMs < nextCheckInMs) && !isAwakeSite(tab.url, awakeSites)) {
-          nextCheckInMs = remainingMs;
+        if (nextCheckInMs === null || remainingMs < nextCheckInMs) {
+          if (!isAwakeSite(tab.url, awakeSites)) nextCheckInMs = remainingMs;
         }
       }
 
