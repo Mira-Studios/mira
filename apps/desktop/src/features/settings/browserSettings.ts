@@ -70,7 +70,6 @@ export type BrowserSettings = {
   useThemeBackgroundImage: boolean;
   showNewTabSearch: boolean;
   showQuickNavigate: boolean;
-  tabPreviews: boolean;
   backgroundImageFit: 'cover' | 'contain' | 'stretch' | 'original' | 'tile';
   backgroundImagePositionX: number;
   backgroundImagePositionY: number;
@@ -108,6 +107,7 @@ export type BrowserSettings = {
   showPerfOverlay: boolean;
   dev: boolean;
   showBookmarkButton: boolean;
+  tabPreviews: boolean;
   showProfileMenu: boolean;
   showWorkspaceMenu: boolean;
   showBookmarksBar: boolean;
@@ -128,7 +128,6 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   useThemeBackgroundImage: false,
   showNewTabSearch: true,
   showQuickNavigate: true,
-  tabPreviews: true,
   backgroundImageFit: 'cover',
   backgroundImagePositionX: 50,
   backgroundImagePositionY: 50,
@@ -166,6 +165,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   showPerfOverlay: false,
   dev: true,
   showBookmarkButton: true,
+  tabPreviews: true,
   showProfileMenu: false,
   showWorkspaceMenu: false,
   showBookmarksBar: false,
@@ -512,7 +512,6 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     useThemeBackgroundImage: candidate.useThemeBackgroundImage === true,
     showNewTabSearch: candidate.showNewTabSearch !== false,
     showQuickNavigate: candidate.showQuickNavigate !== false,
-    tabPreviews: candidate.tabPreviews !== false,
     backgroundImageFit: ['cover', 'contain', 'stretch', 'original', 'tile'].includes(candidate.backgroundImageFit ?? '')
       ? candidate.backgroundImageFit! : 'cover',
     backgroundImagePositionX: typeof candidate.backgroundImagePositionX === 'number' && Number.isFinite(candidate.backgroundImagePositionX)
@@ -570,6 +569,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     ),
     showPerfOverlay: normalizeShowPerfOverlay(candidate.showPerfOverlay),
     showBookmarkButton: normalizeShowBookmarkButton(candidate.showBookmarkButton),
+    tabPreviews: candidate.tabPreviews !== false,
     showProfileMenu: candidate.showProfileMenu === true,
     showWorkspaceMenu: candidate.showWorkspaceMenu === true,
     pipOnTabSwitch: candidate.pipOnTabSwitch !== false,

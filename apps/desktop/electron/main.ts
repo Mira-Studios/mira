@@ -56,8 +56,8 @@ import { setupGitRepositories } from './gitRepositories.ts';
 import { configureProfiles, setupProfiles } from './profiles.ts';
 import { WorkspaceStore } from './workspaceStore.ts';
 import { workspaceSettings } from './workspacePolicy.ts';
-import { setupTabPreview } from './tabPreview.ts';
 import { setupPictureInPicture } from './pictureInPicture.ts';
+import { setupTabPreview } from './tabPreview.ts';
 import { setupQuickNavigate } from './quickNavigate.ts';
 let pictureInPicture: ReturnType<typeof setupPictureInPicture> | undefined;
 
@@ -6276,7 +6276,6 @@ app.whenReady().then(async () => {
     scope: host => workspaceByWindow.get(host.id) ?? 'profile',
   });
   setupWorkspaces();
-  setupTabPreview();
   setupOpenTabHandlers({
     scope: win => setupWindows.has(win) || pictureInPicture?.isWindow(win.id) || isWebAppWindow(win.id) || onboardingWindowIds.has(win.id) || profilePickerWindowIds.has(win.id) ? null
       : privatePartitionsByWindow.get(win.id) ?? (workspaceByWindow.has(win.id) ? `workspace:${workspaceByWindow.get(win.id)}` : 'regular'),
@@ -6296,6 +6295,7 @@ app.whenReady().then(async () => {
   setupAdBlocker();
   setupBlockingSettingsHandlers();
   setupMainFrameHttpErrorReporter();
+  setupTabPreview();
   setupWindowControlsHandlers();
   setupMailtoHandlers();
   setupDefaultBrowserHandlers();

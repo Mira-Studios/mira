@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useTabs } from './TabsProvider';
-import { DRAW_TAB_EVENT } from './tabPreviewPolicy';
 import { selectPageFavicon } from './tabMetadata';
+import { DRAW_TAB_EVENT } from './tabPreviewPolicy';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
@@ -507,16 +507,16 @@ export default function TabView() {
     return getThemeById(settings.themeId)?.mode ?? 'dark';
   });
   const [pageMenuState, setPageMenuState] = useState<PageContextMenuState | null>(null);
+  const [externalErrorByTabId, setExternalErrorByTabId] = useState<
+    Record<string, ExternalErrorState>
+  >({});
+  const lastNativeContextCommandRef = React.useRef<{ signature: string; at: number } | null>(null);
   const [drawnTabId, setDrawnTabId] = useState<string | null>(null);
   useEffect(() => {
     const onDraw = (event: Event) => setDrawnTabId((event as CustomEvent<string | null>).detail);
     window.addEventListener(DRAW_TAB_EVENT, onDraw);
     return () => window.removeEventListener(DRAW_TAB_EVENT, onDraw);
   }, []);
-  const [externalErrorByTabId, setExternalErrorByTabId] = useState<
-    Record<string, ExternalErrorState>
-  >({});
-  const lastNativeContextCommandRef = React.useRef<{ signature: string; at: number } | null>(null);
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
   const redoShortcutLabel = isMacOS ? 'Cmd+Shift+Z' : 'Ctrl+Y';
@@ -1760,12 +1760,13 @@ export default function TabView() {
             style={{
               position: 'absolute',
               inset: 0,
-              visibility: isVisible || tab.id === drawnTabId ? 'visible' : 'hidden',
-              zIndex: !isVisible && tab.id === drawnTabId ? -1 : undefined,
+              visibility: isVisible ? 'visible' : 'hidden',
               pointerEvents: isVisible ? 'auto' : 'none',
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
+              // Drawn behind the visible tab while its preview is captured.
+              ...(!isVisible && tab.id === drawnTabId ? { visibility: 'visible', zIndex: -1 } : {}),
             }}
           >
             {isEditorUrl(tab.url) ? <FileEditor key={`${tab.url}:${tab.reloadToken}`} tab={tab} active={isVisible} /> : isInternal(tab.url) ? (

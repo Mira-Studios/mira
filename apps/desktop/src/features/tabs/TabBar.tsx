@@ -191,9 +191,9 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const { tabPreviews } = useSidebarSettings();
   const prevTabCountRef = useRef(tabs.length);
   const tabElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const { tabPreviews } = useSidebarSettings();
   useLayoutEffect(() => {
     if (settledActiveId === activeId) return;
     // Resolve both selection states with transitions suppressed before restoring
