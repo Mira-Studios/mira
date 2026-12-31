@@ -32,8 +32,8 @@ import {
   type TabSleepMode,
   type TabStripPosition,
 } from '../features/settings/browserSettings';
-import { useSharedSettings } from '../features/settings/useSharedSettings';
 import { applyTheme } from '../features/themes/applyTheme';
+import { useSharedSettings } from '../features/settings/useSharedSettings';
 import {
   deleteCustomTheme,
   getAllThemes,
