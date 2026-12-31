@@ -17,6 +17,7 @@ import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
 import { clearHistoryEntries } from '../features/history/clientHistory';
 import { HISTORY_RETENTION_OPTIONS, normalizeHistoryRetentionDays } from '../../electron/historyPolicy';
+import { DarkPagesSetting } from '../features/darkPages/DarkPages';
 import {
   DEFAULT_BROWSER_SETTINGS,
   BROWSER_SETTINGS_CHANGED_EVENT,
@@ -1789,6 +1790,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     }}
                   />
                 </label>
+                <DarkPagesSetting />
               </SettingsGroup>
 
               <SettingsGroup>
