@@ -50,9 +50,9 @@ import { isEditorUrl, saveEditor } from '../features/editor/editorLifecycle';
 import FileTypeIcon from '../features/tabs/FileTypeIcon';
 import GitButton from '../features/git/GitButton';
 import { useGitRepository } from '../features/git/GitProvider';
+import { FingerprintSiteSwitch } from '../features/fingerprint/Fingerprint';
 import { useSidebarSettings } from '../features/sidebar/useSidebarSettings';
 import { saveBrowserSettings } from '../features/settings/browserSettings';
-import { FingerprintSiteSwitch } from '../features/fingerprint/Fingerprint';
 
 const MENU_ANIMATION_MS = 150;
 

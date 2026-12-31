@@ -9,9 +9,9 @@ import appWordmark from '../assets/mira.png';
 import NewTabAppearanceSettings from './NewTabAppearanceSettings';
 import ProfileSettings from './ProfileSettings';
 import SidebarSettings from './SidebarSettings';
-import { FingerprintSetting } from '../features/fingerprint/Fingerprint';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
+import { FingerprintSetting } from '../features/fingerprint/Fingerprint';
 import WorkspaceDetails from './WorkspaceDetails';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
@@ -1507,6 +1507,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                   <input id="youtube-ad-beta-enabled" type="checkbox" className="settings-toggle settings-setting-control"
                     checked={youtubeAdBlockBetaEnabled} onChange={(event) => { setYoutubeAdBlockBetaEnabled(event.currentTarget.checked); setSaveStatus('saving'); }} />
                 </label>
+                <FingerprintSetting />
                 <label htmlFor="tracker-block-enabled" className="settings-setting-row">
                   <span className="settings-setting-meta">
                     <span className="settings-setting-label">Enable tracker blocking</span>
@@ -1525,7 +1526,6 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     }}
                   />
                 </label>
-                <FingerprintSetting />
               </SettingsGroup>}
             </>
           )}

@@ -92,9 +92,9 @@ export type BrowserSettings = {
   adBlockEnabled: boolean;
   youtubeAdBlockBetaEnabled: boolean;
   trackerBlockEnabled: boolean;
+  quitOnLastWindowClose: boolean;
   fingerprintProtection: boolean;
   fingerprintOffSites: string[];
-  quitOnLastWindowClose: boolean;
   openExternalLinksInNewWindow: boolean;
   showNewTabBranding: boolean;
   disableNewTabIntro: boolean;
@@ -151,9 +151,9 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   adBlockEnabled: false,
   youtubeAdBlockBetaEnabled: false,
   trackerBlockEnabled: false,
+  quitOnLastWindowClose: false,
   fingerprintProtection: false,
   fingerprintOffSites: [],
-  quitOnLastWindowClose: false,
   openExternalLinksInNewWindow: true,
   showNewTabBranding: false,
   disableNewTabIntro: false,
@@ -537,13 +537,13 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     devToolsOpenMode: normalizeDevToolsOpenMode(candidate.devToolsOpenMode),
     adBlockEnabled: normalizeAdBlockEnabled(candidate.adBlockEnabled),
     youtubeAdBlockBetaEnabled: candidate.youtubeAdBlockBetaEnabled === true,
-    fingerprintProtection: candidate.fingerprintProtection === true,
-    fingerprintOffSites: normalizeFingerprintSites(candidate.fingerprintOffSites),
     trackerBlockEnabled: normalizeTrackerBlockEnabled(
       candidate.trackerBlockEnabled,
       normalizeAdBlockEnabled(candidate.adBlockEnabled),
     ),
     quitOnLastWindowClose: normalizeQuitOnLastWindowClose(candidate.quitOnLastWindowClose),
+    fingerprintProtection: candidate.fingerprintProtection === true,
+    fingerprintOffSites: normalizeFingerprintSites(candidate.fingerprintOffSites),
     openExternalLinksInNewWindow:
       typeof candidate.openExternalLinksInNewWindow === 'boolean'
         ? candidate.openExternalLinksInNewWindow
