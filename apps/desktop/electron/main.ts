@@ -3323,8 +3323,9 @@ function setupSessionHandlers() {
 
   ipcMain.handle('recently-closed-add-tabs', (event, payload: unknown) => {
     if (isPrivateContents(event.sender) || !payload || typeof payload !== 'object') return;
-    const candidate = payload as { tabs?: unknown; batch?: unknown };
+    const candidate = payload as { tabs?: unknown; batch?: unknown; entryId?: unknown };
     if (!Array.isArray(candidate.tabs)) return;
+    const entryId = typeof candidate.entryId === 'string' && candidate.entryId ? candidate.entryId : undefined;
     let batch: { id: string; tabs: TabSessionSnapshot[]; activeId: string; closedAt: number } | undefined;
     if (candidate.batch && typeof candidate.batch === 'object') {
       const raw = candidate.batch as Record<string, unknown>;
@@ -3335,7 +3336,7 @@ function setupSessionHandlers() {
     }
     for (const raw of candidate.tabs) {
       const tab = normalizeTabSessionSnapshot(raw, true);
-      if (tab) recentlyClosedEntries = addClosedTab(recentlyClosedEntries, tab, batch);
+      if (tab) recentlyClosedEntries = addClosedTab(recentlyClosedEntries, tab, batch, Number.POSITIVE_INFINITY, entryId);
     }
     saveRecentlyClosed();
     broadcastRecentlyClosed();

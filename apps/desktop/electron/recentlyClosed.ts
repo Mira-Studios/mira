@@ -33,14 +33,19 @@ export function addClosedWindow(entries: RecentlyClosedEntry[], snapshot: {
 
 type ClosingGroup = { id: string; tabs: Tab[]; activeId: string; closedAt: number };
 
-export function addClosedTab(entries: RecentlyClosedEntry[], tab: Tab, batch?: ClosingGroup, limit = Number.POSITIVE_INFINITY): RecentlyClosedEntry[] {
+// Blank new tabs are not worth restoring, so closing one records nothing.
+export function isRecentlyClosableTab(tab: Tab): boolean {
   const url = tab.url.trim().toLowerCase().split(/[?#]/, 1)[0].replace(/\/+$/, '');
-  if (!url || url === 'mira://newtab' || url === 'about:blank') return entries;
+  return !!url && url !== 'mira://newtab' && url !== 'about:blank';
+}
+
+export function addClosedTab(entries: RecentlyClosedEntry[], tab: Tab, batch?: ClosingGroup, limit = Number.POSITIVE_INFINITY, entryId?: string): RecentlyClosedEntry[] {
+  if (!isRecentlyClosableTab(tab)) return entries;
   const previous = batch && entries.find(entry => entry.id === batch.id);
   const saved = { ...tab, history: [...tab.history], group: tab.group && { ...tab.group } };
   const members = [...(previous?.tabs ?? []), saved];
   const entry: RecentlyClosedEntry = {
-    id: batch?.id ?? crypto.randomUUID(),
+    id: batch?.id ?? entryId ?? crypto.randomUUID(),
     tabs: batch ? batch.tabs.flatMap(member => members.filter(item => item.id === member.id)) : members,
     activeId: batch?.activeId ?? tab.id,
     closedAt: batch?.closedAt ?? Date.now(),

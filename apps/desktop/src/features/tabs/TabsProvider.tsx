@@ -18,7 +18,8 @@ import { useBookmarks } from '../bookmarks/BookmarksProvider';
 import { findBookmarkByUrl } from '../bookmarks/bookmarkTree';
 import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
-import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
+import { addClosedTab, isRecentlyClosableTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
+import { addTabToCloseNotice, closeNoticeAfterChange, type CloseNotice } from './closeNotice';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
@@ -151,7 +152,10 @@ type TabsContextType = {
   ungroupTabs: (groupId: string) => void;
   closeTabGroup: (groupId: string) => Promise<void>;
   recentlyClosed: RecentlyClosedEntry[];
-  restoreRecentlyClosed: (id: string, options?: { animate?: boolean }) => void;
+  restoreRecentlyClosed: (id: string, options?: { animate?: boolean }) => Promise<void>;
+  closeNotice: CloseNotice | null;
+  undoCloseNotice: (notice: CloseNotice) => Promise<void>;
+  dismissCloseNotice: () => void;
   openRecentlyClosed: () => void;
   reopenLastClosedTab: () => void;
   openHistory: () => void;
@@ -161,7 +165,7 @@ type TabsContextType = {
   bookmarkCurrentPage: () => void;
   bookmarkAllTabs: () => void;
   closeWindow: () => void;
-  closeTab: (id: string) => void;
+  closeTab: (id: string, options?: { showUndo?: boolean }) => void;
   closeOtherTabs: (id: string) => void;
   closeTabsToRight: (id: string) => void;
   moveTab: (fromId: string, toId: string) => void;
@@ -561,6 +565,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   const tabSleepTimerRef = useRef<number | null>(null);
   const [recentlyClosed, setRecentlyClosed] = useState<RecentlyClosedEntry[]>([]);
   const recentlyClosedRef = useRef<RecentlyClosedEntry[]>([]);
+  const [closeNotice, setCloseNotice] = useState<CloseNotice | null>(null);
+  const undoCloseTokenByTabRef = useRef(new Map<string, string>());
+  const previousRecentlyClosedRef = useRef<RecentlyClosedEntry[]>([]);
   useEffect(() => {
     const ipc = electron?.ipcRenderer;
     if (!ipc || electron?.isPrivate) return;
@@ -584,6 +591,12 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       ipc.off('recently-closed-changed', onRecentlyClosedChanged);
     };
   }, []);
+
+  useEffect(() => {
+    const previous = previousRecentlyClosedRef.current;
+    previousRecentlyClosedRef.current = recentlyClosed;
+    setCloseNotice(notice => closeNoticeAfterChange(notice, previous, recentlyClosed));
+  }, [recentlyClosed]);
 
   useEffect(() => {
     if (!isBootstrapReady || !electron?.ipcRenderer || electron?.isPrivate) return;
@@ -1494,21 +1507,20 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     [clearFindInPageMatchesForTab],
   );
 
-  const rememberRecentlyClosedTabs = useCallback((tabsToRemember: Tab[]) => {
-    let entries = recentlyClosedRef.current;
-    for (const tab of tabsToRemember) {
-      const batch = closingGroupTabsRef.current.get(tab.id);
-      if (!electron?.isPrivate) {
-        if (electron?.ipcRenderer) {
-          void electron.ipcRenderer.invoke('recently-closed-add-tabs', { tabs: [tab], batch }).catch(() => undefined);
-        } else {
-          entries = addClosedTab(entries, tab, batch, MAX_RECENTLY_CLOSED_TABS);
-        }
-      }
-      closingGroupTabsRef.current.delete(tab.id);
+  // Returns the recently closed entry id, or null when nothing was recorded (blank tabs, private windows).
+  const rememberRecentlyClosedTab = useCallback((tab: Tab): string | null => {
+    const batch = closingGroupTabsRef.current.get(tab.id);
+    closingGroupTabsRef.current.delete(tab.id);
+    if (electron?.isPrivate || !isRecentlyClosableTab(tab)) return null;
+    const entryId = batch?.id ?? crypto.randomUUID();
+    if (electron?.ipcRenderer) {
+      void electron.ipcRenderer.invoke('recently-closed-add-tabs', { tabs: [tab], batch, entryId }).catch(() => undefined);
+    } else {
+      const entries = addClosedTab(recentlyClosedRef.current, tab, batch, MAX_RECENTLY_CLOSED_TABS, entryId);
+      recentlyClosedRef.current = entries;
+      setRecentlyClosed(entries);
     }
-    recentlyClosedRef.current = entries;
-    setRecentlyClosed(entries);
+    return entryId;
   }, []);
 
   /** The tab shown because it has a question before closing, and the tab to return to. */
@@ -1516,6 +1528,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   const finalizeTabClose = useCallback((id: string) => {
     const currentTabs = tabsRef.current;
     if (!currentTabs.some(tab => tab.id === id)) return;
+    const undoToken = undoCloseTokenByTabRef.current.get(id);
+    undoCloseTokenByTabRef.current.delete(id);
     const currentActiveId = activeIdRef.current;
     const shouldCloseWindow = currentTabs.length === 1 && currentTabs[0]?.id === id;
     if (shouldCloseWindow && !closingGroupTabsRef.current.has(id)) {
@@ -1525,7 +1539,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
     const tabToClose = currentTabs.find((tab) => tab.id === id);
     if (tabToClose) {
-      rememberRecentlyClosedTabs([tabToClose]);
+      const entryId = rememberRecentlyClosedTab(tabToClose);
+      if (entryId && undoToken) setCloseNotice(notice => addTabToCloseNotice(notice, undoToken, entryId));
     }
     clearTabRuntimeState(id);
 
@@ -1547,39 +1562,49 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         tab.id === nextActiveId ? { ...tab, isSleeping: false, lastActiveAt: now } : tab,
       );
     });
-  }, [clearTabRuntimeState, closeWindow, rememberRecentlyClosedTabs]);
+  }, [clearTabRuntimeState, closeWindow, rememberRecentlyClosedTab]);
 
-  const closeTab = useCallback(async (id: string): Promise<boolean> => {
+  // undoToken is set only for closes the user asked for; it groups tabs closed by one action.
+  const closeTabWithUndo = useCallback(async (id: string, undoToken?: string): Promise<boolean> => {
     closeQuestionRef.current = null;
     const currentTabs = tabsRef.current;
     if (currentTabs.length === 1 && currentTabs[0]?.id === id && !closingGroupTabsRef.current.has(id)) return closeWindow();
     const tabToClose = currentTabs.find((tab) => tab.id === id);
     if (!tabToClose) return true;
     if (isEditorUrl(tabToClose.url) && !await checkEditor(id, 'close this tab')) return false;
+    if (undoToken) undoCloseTokenByTabRef.current.set(id, undoToken);
     const webContentsId = getWebContentsIdForTab(id);
     if (!tabToClose.url.startsWith('mira://') && webContentsId !== undefined && electron?.ipcRenderer) {
-      return electron.ipcRenderer.invoke<boolean>('webview-request-close-tab', {
+      const closed = await electron.ipcRenderer.invoke<boolean>('webview-request-close-tab', {
         tabId: id, webContentsId,
       }).catch(() => false);
+      if (!closed) undoCloseTokenByTabRef.current.delete(id);
+      return closed;
     }
     finalizeTabClose(id);
     return true;
   }, [closeWindow, finalizeTabClose, getWebContentsIdForTab]);
 
+  const closeTab = useCallback((id: string, options?: { showUndo?: boolean }) => {
+    return closeTabWithUndo(id, options?.showUndo ? crypto.randomUUID() : undefined);
+  }, [closeTabWithUndo]);
+
   const closeOtherTabs = useCallback(async (id: string) => {
     if (!tabsRef.current.some((tab) => tab.id === id)) return;
+    const undoToken = crypto.randomUUID();
     for (const tab of tabsRef.current.filter((tab) => tab.id !== id && !tab.isPinned)) {
-      if (!await closeTab(tab.id)) break;
+      if (!await closeTabWithUndo(tab.id, undoToken)) break;
     }
-  }, [closeTab]);
+  }, [closeTabWithUndo]);
 
   const closeTabsToRight = useCallback(async (id: string) => {
     const index = tabsRef.current.findIndex((tab) => tab.id === id);
     if (index < 0) return;
+    const undoToken = crypto.randomUUID();
     for (const tab of tabsRef.current.slice(index + 1).filter(tab => !tab.isPinned)) {
-      if (!await closeTab(tab.id)) break;
+      if (!await closeTabWithUndo(tab.id, undoToken)) break;
     }
-  }, [closeTab]);
+  }, [closeTabWithUndo]);
 
   const closeTabGroup = useCallback(async (groupId: string) => {
     if (closingGroupRef.current) return;
@@ -1587,11 +1612,12 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     if (!members.length) return;
     closingGroupRef.current = true;
     const batch = { id: crypto.randomUUID(), tabs: members, activeId: activeIdRef.current, closedAt: Date.now() };
+    const undoToken = crypto.randomUUID();
     for (const tab of members) closingGroupTabsRef.current.set(tab.id, batch);
     const accepted = new Set<string>();
     try {
       for (const tab of members) {
-        if (!await closeTab(tab.id)) break;
+        if (!await closeTabWithUndo(tab.id, undoToken)) break;
         accepted.add(tab.id);
       }
     } finally {
@@ -1600,9 +1626,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       }
       closingGroupRef.current = false;
     }
-  }, [closeTab]);
+  }, [closeTabWithUndo]);
 
-  const restoreRecentlyClosed = useCallback((id?: string, options?: { animate?: boolean }) => {
+  const restoreRecentlyClosed = useCallback(async (id?: string, options?: { animate?: boolean }) => {
     const apply = (restored: ReturnType<typeof restoreClosedEntry> | null) => {
       if (!restored) return;
       setTabs(current => current.concat(restored.tabs));
@@ -1612,7 +1638,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       if (!options?.animate) setRestoreRevision(revision => revision + 1);
     };
     if (electron?.ipcRenderer) {
-      void electron.ipcRenderer.invoke<ReturnType<typeof restoreClosedEntry> | null>('recently-closed-restore', id)
+      await electron.ipcRenderer.invoke<ReturnType<typeof restoreClosedEntry> | null>('recently-closed-restore', id)
         .then(apply).catch(() => undefined);
       return;
     }
@@ -1628,8 +1654,15 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     const now = Date.now();
     if (now - lastReopenClosedTabAtRef.current < REOPEN_CLOSED_TAB_DEDUPE_WINDOW_MS) return;
     lastReopenClosedTabAtRef.current = now;
-    restoreRecentlyClosed();
+    void restoreRecentlyClosed();
   }, [restoreRecentlyClosed]);
+
+  const undoCloseNotice = useCallback(async (notice: CloseNotice) => {
+    setCloseNotice(null);
+    for (const entryId of notice.entryIds) await restoreRecentlyClosed(entryId);
+  }, [restoreRecentlyClosed]);
+
+  const dismissCloseNotice = useCallback(() => setCloseNotice(null), []);
 
   const moveTab = useCallback((fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
@@ -2719,6 +2752,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         closeTabGroup,
         recentlyClosed,
         restoreRecentlyClosed,
+        closeNotice,
+        undoCloseNotice,
+        dismissCloseNotice,
         openRecentlyClosed,
         reopenLastClosedTab,
         openHistory,
