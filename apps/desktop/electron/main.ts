@@ -4239,12 +4239,12 @@ function setupWindowControlsHandlers() {
       hasTabsToRight?: unknown;
       hasOtherTabs?: unknown;
       isPinned?: unknown;
+      canMuteSite?: unknown;
+      isSiteMuted?: unknown;
       groupId?: unknown;
       groups?: unknown;
       isVertical?: unknown;
       isEditor?: unknown;
-      canMuteSite?: unknown;
-      isSiteMuted?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;
@@ -6084,11 +6084,11 @@ app.whenReady().then(async () => {
   setupDeviceConnections(getHostWindowForContents);
   setupPageZoom(getHostWindowForContents, (host) => activeWebContentsByWindow.get(host.id));
   setupSitePermissionHandlers();
-  setupMutedSites();
   setupUpdateHandlers();
   setupWebviewTabOpenHandler();
   setupAdBlocker();
   setupBlockingSettingsHandlers();
+  setupMutedSites();
   setupMainFrameHttpErrorReporter();
   setupWindowControlsHandlers();
   setupMailtoHandlers();

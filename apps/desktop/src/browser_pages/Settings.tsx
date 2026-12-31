@@ -12,7 +12,6 @@ import SidebarSettings from './SidebarSettings';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
-import { MutedSitesSetting } from '../features/mutedSites/MutedSites';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useDownloads } from '../features/downloads/DownloadProvider';
@@ -51,6 +50,7 @@ import {
   type LayoutEntry,
 } from '../features/layouts/layoutLoader';
 import { electron } from '../electronBridge';
+import { MutedSitesSetting } from '../features/mutedSites/MutedSites';
 
 type UpdateCheckPayload = {
   mode: 'portable' | 'installer';
