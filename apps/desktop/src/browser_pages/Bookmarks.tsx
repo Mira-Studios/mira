@@ -407,7 +407,7 @@ export default function Bookmarks() {
   const lastSwapAtRef = useRef<number>(0);
   const dragMovedRef = useRef<boolean>(false);
   const suppressClickRef = useRef<boolean>(false);
-  const isOverFolderRef = useRef<boolean>(false);
+  const hoveredFolderRef = useRef<string | null>(null);
   const folderTimeoutRef = useRef<number | null>(null);
   const dragOutOfFolderRef = useRef<boolean>(false);
 
@@ -437,7 +437,7 @@ export default function Bookmarks() {
     lastSwapClientYRef.current = null;
     lastSwapAtRef.current = 0;
     dragMovedRef.current = false;
-    isOverFolderRef.current = false;
+    hoveredFolderRef.current = null;
   }, [getBookmarkById]);
 
   // Handle global mouse move during drag
@@ -478,8 +478,8 @@ export default function Bookmarks() {
           // Reset if they drag back right
           dragOutOfFolderRef.current = false;
         }
-        if (overFolderId && !isOverFolderRef.current) {
-          isOverFolderRef.current = true;
+        if (overFolderId && overFolderId !== hoveredFolderRef.current) {
+          hoveredFolderRef.current = overFolderId;
           if (folderTimeoutRef.current) {
             window.clearTimeout(folderTimeoutRef.current);
           }
@@ -494,7 +494,7 @@ export default function Bookmarks() {
             });
           }, 500);
         } else if (!overFolderId) {
-          isOverFolderRef.current = false;
+          hoveredFolderRef.current = null;
           if (folderTimeoutRef.current) {
             window.clearTimeout(folderTimeoutRef.current);
             folderTimeoutRef.current = null;
@@ -596,12 +596,17 @@ export default function Bookmarks() {
       }
     };
 
-    const onMouseUp = () => {
+    const onMouseUp = (event: MouseEvent) => {
       const moved = dragMovedRef.current;
       const dropFolderId = dragState.dropTargetFolderId;
       const draggedBookmarkId = dragState.bookmarkId;
       const draggedParentId = dragState.parentId;
-      
+      // The rows of the folder that the bookmark came from, where it has already been reordered.
+      const siblingRects = (getBookmarkById(draggedParentId ?? '')?.children ?? [])
+        .flatMap((sibling) => itemElementsRef.current.get(sibling.id)?.getBoundingClientRect() ?? []);
+      const stayedInFolder = siblingRects.some((rect) => event.clientY >= rect.top)
+        && siblingRects.some((rect) => event.clientY <= rect.bottom);
+
       // If dragged left from a folder, move to parent/grandparent level
       if (draggedBookmarkId && moved && draggedParentId && dragOutOfFolderRef.current) {
         // Move to root (or could find parent of parent for nested folders)
@@ -612,10 +617,14 @@ export default function Bookmarks() {
         moveBookmarkToFolder(draggedBookmarkId, dropFolderId);
       }
       // If dragged from a folder to root area (not over any folder), move to root
-      else if (draggedBookmarkId && moved && draggedParentId && !dropFolderId) {
+      else if (draggedBookmarkId && moved && draggedParentId && !dropFolderId && !stayedInFolder) {
         moveBookmarkToFolder(draggedBookmarkId, null);
       }
-      
+      endDrag();
+    };
+
+    const endDrag = () => {
+      const moved = dragMovedRef.current;
       dragOutOfFolderRef.current = false;
       
       if (folderTimeoutRef.current) {
@@ -639,7 +648,7 @@ export default function Bookmarks() {
       lastSwapClientYRef.current = null;
       lastSwapAtRef.current = 0;
       dragMovedRef.current = false;
-      isOverFolderRef.current = false;
+      hoveredFolderRef.current = null;
       
       if (moved) {
         suppressClickRef.current = true;
@@ -651,14 +660,14 @@ export default function Bookmarks() {
 
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
-    window.addEventListener('blur', onMouseUp);
+    window.addEventListener('blur', endDrag);
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
-      window.removeEventListener('blur', onMouseUp);
+      window.removeEventListener('blur', endDrag);
     };
-  }, [dragState.bookmarkId, dragState.movedEnough, dragState.dropTargetFolderId, dragState.parentId, bookmarks, moveBookmark, moveBookmarkToFolder, moveBookmarkInFolder]);
+  }, [dragState.bookmarkId, dragState.movedEnough, dragState.dropTargetFolderId, dragState.parentId, bookmarks, getBookmarkById, moveBookmark, moveBookmarkToFolder, moveBookmarkInFolder]);
 
   // Animation effect for reordering
   useLayoutEffect(() => {
