@@ -19,6 +19,7 @@ import WebView, {
 } from 'react-native-webview';
 import { getAppState, saveAppState } from './app/appState';
 import { createId } from './app/ids';
+import { AD_HIDING_SCRIPT } from './features/adblock/adHidingScript';
 import { BookmarksProvider } from './features/bookmarks/BookmarksProvider';
 import DownloadProvider, { useDownloads } from './features/downloads/DownloadProvider';
 import {
@@ -560,23 +561,7 @@ function MobileWebTab({
       style={{ flex: 1, backgroundColor: theme.colors.background }}
       injectedJavaScriptBeforeContentLoaded={
         settings.adBlockEnabled || settings.trackerBlockEnabled
-          ? `
-            (function() {
-              try {
-                var selectors = ['iframe[src*="ads"]', '[class*="ad-"]', '[id*="ad-"]', '[data-testid*="ad"]'];
-                var hide = function () {
-                  selectors.forEach(function (selector) {
-                    document.querySelectorAll(selector).forEach(function (node) {
-                      node.style.display = 'none';
-                    });
-                  });
-                };
-                hide();
-                new MutationObserver(hide).observe(document.documentElement, { childList: true, subtree: true });
-              } catch (error) {}
-              true;
-            })();
-          `
+          ? AD_HIDING_SCRIPT
           : undefined
       }
     />
