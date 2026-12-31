@@ -180,6 +180,11 @@ function normalizeUserInputToUrl(input: string, settings: BrowserSettings): stri
   );
 }
 
+/** The address may have been entered without `https://`. */
+function getNewTabUrl(settings = getBrowserSettings()): string {
+  return normalizeUserInputToUrl(settings.newTabPage, settings);
+}
+
 function normalizeTabNavigationUrl(url: string): string {
   const trimmed = url.trim();
   if (!trimmed) return '';
@@ -282,7 +287,7 @@ function normalizeTab(value: unknown, defaultUrl: string): Tab | null {
 
 function loadSessionSnapshot(): SessionSnapshot {
   const settings = getBrowserSettings();
-  const fallbackUrl = settings.newTabPage;
+  const fallbackUrl = getNewTabUrl(settings);
   const fallbackTab = createInitialTab(fallbackUrl);
   const parsed = getCachedJson<SessionSnapshot | null>(SESSION_STORAGE_KEY, null);
 
@@ -383,8 +388,10 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   const newTab = useCallback(
     (url?: string, options?: { activate?: boolean; toIndex?: number }) => {
       const settings = getBrowserSettings();
-      const requestedUrl = url?.trim() ? url : settings.newTabPage;
+      const requestedUrl = url?.trim() ? url : getNewTabUrl(settings);
+
       const resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
+
       const tab = createInitialTab(resolvedUrl);
 
       setTabs((previous) => {
@@ -579,7 +586,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
         }
 
         if (!remaining.length) {
-          const fallback = createInitialTab(getBrowserSettings().newTabPage);
+          const fallback = createInitialTab(getNewTabUrl());
           setActiveIdState(fallback.id);
           return [fallback];
         }
@@ -682,7 +689,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (activeTab && activeTab.url.trim().toLowerCase() === getBrowserSettings().newTabPage.trim().toLowerCase()) {
+      if (activeTab && activeTab.url.trim().toLowerCase() === getNewTabUrl().trim().toLowerCase()) {
         navigate(url, activeTab.id, { skipInputNormalization: true });
         return;
       }
