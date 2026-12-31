@@ -1,13 +1,18 @@
 import { setupWindows } from './setupWindow.ts';
 import { UPDATE_REPOSITORY } from './updatePolicy.ts';
+import { reachableBounds, type Bounds } from './windowBounds.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
-import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, type SitePermissionId } from './sitePermissionPolicy.ts';
+import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, normalizeSitePermissionOrigin, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
+import { compareSemver } from './semver.ts';
 import { HistoryStore } from './historyStore.ts';
 import { GettingStartedStore } from './gettingStartedStore.ts';
 import { GETTING_STARTED_STEPS, guideFinished } from './gettingStartedPolicy.ts';
+import { BlockRules, parseBlockRule } from './blockRules.ts';
+import { AdBlockLists } from './adBlockLists.ts';
 import { setupBrowserImport } from './browserImport.ts';
 import { setupOpenTabHandlers } from './openTabHandlers.ts';
+import { CookieBlocker, normalizeCookieMode, readCookieMode, withoutHeader, type CookieMode } from './cookiePolicy.ts';
 import { normalizeTabGroup, orderGroupedTabs, TAB_GROUP_COLORS, type TabGroup } from './tabGroups.ts';
 import { addClosedTab, addClosedWindow, pruneRecentlyClosed, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed.ts';
 import {
@@ -44,7 +49,7 @@ import { areWindowContentsIdle, hasWindowDownloads } from './windowSuspensionSaf
 import { setupWindowSuspensionFrames } from './windowSuspensionFrames.ts';
 import { applyYoutubeAdBeta, registerYoutubeAdPreload, setupYoutubeAdBlockingSettings } from './youtubeAdBlocking.ts';
 import {
-  setupSiteInteractions, consumeUnloadDecision, confirmContentsClose, allowContentsClose,
+  setupSiteInteractions, consumeUnloadDecision, confirmUserClose, allowContentsClose,
   requestWindowClose, canCloseWindow, confirmWindowClose, allowWindowClose, markWindowCloseAllowed, requestAppDialog, requestUnloadDialog,
   hasPendingWindowInteraction,
 } from './siteInteractions.ts';
@@ -239,8 +244,11 @@ interface DetachedWindowDragSession {
 }
 
 interface PersistedAppState {
+  cookieMode?: CookieMode;
   onboardingCompleted?: boolean;
   youtubeAdBetaEnabled?: boolean;
+  adBlockEnabled?: boolean;
+  trackerBlockEnabled?: boolean;
 }
 
 type SitePermissionSetting = 'allow' | 'ask' | 'block';
@@ -375,11 +383,18 @@ const pendingClosedWindowCleanupTimers = new Map<number, NodeJS.Timeout>();
 const onboardingWindowIds = new Set<number>();
 const profilePickerWindowIds = new Set<number>();
 let isQuitting = false;
-let adBlockEnabled = true;
+let adBlockEnabled = false;
 let youtubeAdBetaEnabled = false;
 let trackerBlockEnabled = false;
 let quitOnLastWindowClose = false;
 let openExternalLinksInNewWindow = true;
+const cookieBlocker = new CookieBlocker();
+let cookieMode = readCookieMode(getAppStateFilePath());
+cookieBlocker.setBlocking(cookieMode === 'block-all');
+// Chromium's own block also covers scripts and embedded pages, but can only be set before it starts.
+const otherSiteCookiesBlocked = cookieMode === 'block-other-sites';
+if (otherSiteCookiesBlocked) app.commandLine.appendSwitch('enable-features',
+  [app.commandLine.getSwitchValue('enable-features'), 'ForceThirdPartyCookieBlockingEnabled'].filter(Boolean).join(','));
 let hasAttemptedLaunchAutoUpdate = false;
 let hasAttemptedCloseAutoUpdate = false;
 let persistedSitePermissions: Record<string, Partial<Record<SitePermissionId, SitePermissionSetting>>> = {};
@@ -399,9 +414,6 @@ let onboardingCompleted = false;
 let appStateWrite = Promise.resolve();
 const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases?per_page=40`;
 const isPortableBuild = process.platform === 'win32' && !!process.env.PORTABLE_EXECUTABLE_FILE;
-const AD_BLOCK_CACHE_FILE = 'adblock-hosts-v1.txt';
-const AD_BLOCK_FETCH_TIMEOUT_MS = 15000;
-const AD_BLOCK_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const TRACKER_BLOCK_LOCAL_FILE = path.join('src', 'assets', 'trackers.txt');
 
 const DEFAULT_BLOCKED_AD_HOSTS = [
@@ -449,52 +461,8 @@ const DEFAULT_BLOCKED_TRACKER_HOSTS = [
   'branch.io',
   'app.adjust.com',
 ];
-let blockedTrackerRules = new Set<string>(DEFAULT_BLOCKED_TRACKER_HOSTS);
-const AD_BLOCK_LIST_URLS = [
-  'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
-  'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/light.txt',
-];
-let blockedAdRules = new Set<string>(DEFAULT_BLOCKED_AD_HOSTS);
-
-interface BlockRuleIndex {
-  hosts: Set<string>;
-  hostPaths: Map<string, string[]>;
-}
-
-/**
- * Splits blocking rules into host-only and host+path indexes for fast matching.
- */
-function buildBlockRuleIndex(rules: Set<string>): BlockRuleIndex {
-  const hosts = new Set<string>();
-  const hostPaths = new Map<string, string[]>();
-
-  for (const rule of rules) {
-    const slashIndex = rule.indexOf('/');
-    if (slashIndex === -1) {
-      hosts.add(rule);
-      continue;
-    }
-
-    const host = rule.slice(0, slashIndex);
-    const rulePath = rule.slice(slashIndex);
-    if (!host || !rulePath || rulePath === '/') {
-      if (host) hosts.add(host);
-      continue;
-    }
-
-    const existing = hostPaths.get(host);
-    if (existing) {
-      existing.push(rulePath);
-    } else {
-      hostPaths.set(host, [rulePath]);
-    }
-  }
-
-  return { hosts, hostPaths };
-}
-
-let blockedTrackerRuleIndex = buildBlockRuleIndex(blockedTrackerRules);
-let blockedAdRuleIndex = buildBlockRuleIndex(blockedAdRules);
+let trackerRules = BlockRules.from(DEFAULT_BLOCKED_TRACKER_HOSTS);
+const adBlockLists = new AdBlockLists(app.getPath('userData'), DEFAULT_BLOCKED_AD_HOSTS);
 
 interface WindowTitleBarOverlayState {
   color: string;
@@ -633,208 +601,34 @@ function getPageSaveDefaultFileName(target: WebContents): string {
   return 'page.html';
 }
 
-function getAdBlockCachePath(): string {
-  return path.join(app.getPath('userData'), AD_BLOCK_CACHE_FILE);
-}
-
 function getBundledTrackerListPath(): string {
   return path.join(app.getAppPath(), TRACKER_BLOCK_LOCAL_FILE);
-}
-
-function isValidHostnameToken(token: string): boolean {
-  if (!token.includes('.')) return false;
-  if (!/^[a-z0-9.-]+$/.test(token)) return false;
-  if (token.startsWith('.') || token.endsWith('.')) return false;
-  if (token.includes('..')) return false;
-  return true;
-}
-
-function normalizeBlockedHostToken(token: string): string | null {
-  const normalized = token.trim().toLowerCase().replace(/\.$/, '');
-  if (!normalized) return null;
-  if (normalized === 'localhost' || normalized === 'local') return null;
-  if (!isValidHostnameToken(normalized)) return null;
-  return normalized;
-}
-
-function normalizeBlockedRuleToken(token: string): string | null {
-  const trimmedToken = token.trim();
-  if (!trimmedToken) return null;
-
-  if (/^https?:\/\//i.test(trimmedToken)) {
-    try {
-      const parsed = new URL(trimmedToken);
-      const host = normalizeBlockedHostToken(parsed.hostname);
-      if (!host) return null;
-      const rulePath = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname.toLowerCase() : '';
-      return rulePath ? `${host}${rulePath}` : host;
-    } catch {
-      return null;
-    }
-  }
-
-  const normalizedToken = trimmedToken.toLowerCase();
-
-  const slashIndex = normalizedToken.indexOf('/');
-  const rawHost = slashIndex === -1 ? normalizedToken : normalizedToken.slice(0, slashIndex);
-  const normalizedHost = normalizeBlockedHostToken(rawHost);
-  if (!normalizedHost) return null;
-
-  if (slashIndex === -1) return normalizedHost;
-
-  const rawPath = normalizedToken.slice(slashIndex);
-  const normalizedPath = `/${rawPath.replace(/^\/+/, '')}`;
-  if (normalizedPath === '/') return normalizedHost;
-  return `${normalizedHost}${normalizedPath}`;
-}
-
-function extractRuleFromBlocklistLine(line: string): string | null {
-  const withoutComment = line.split('#', 1)[0]?.trim() ?? '';
-  if (!withoutComment) return null;
-  if (withoutComment.startsWith('!')) return null;
-
-  const parts = withoutComment.split(/\s+/).filter(Boolean);
-  if (!parts.length) return null;
-
-  const first = parts[0].toLowerCase();
-  const hostToken =
-    first === '0.0.0.0' ||
-    first === '127.0.0.1' ||
-    first === '::' ||
-    first === '::1' ||
-    first === '0:0:0:0:0:0:0:1'
-      ? parts[1]
-      : parts[0];
-  if (!hostToken) return null;
-
-  return normalizeBlockedRuleToken(hostToken);
-}
-
-function parseRulesFromBlocklist(raw: string): Set<string> {
-  const parsed = new Set<string>();
-
-  for (const line of raw.split(/\r?\n/)) {
-    const rule = extractRuleFromBlocklistLine(line);
-    if (rule) parsed.add(rule);
-  }
-
-  return parsed;
-}
-
-async function fetchTextWithTimeout(url: string, timeoutMs: number): Promise<string> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} while fetching ${url}`);
-    }
-    return await response.text();
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-async function loadCachedAdBlockHosts(): Promise<void> {
-  try {
-    const raw = await fs.readFile(getAdBlockCachePath(), 'utf-8');
-    const cachedHosts = parseRulesFromBlocklist(raw);
-    if (!cachedHosts.size) return;
-
-    blockedAdRules = new Set([...DEFAULT_BLOCKED_AD_HOSTS, ...cachedHosts]);
-    blockedAdRuleIndex = buildBlockRuleIndex(blockedAdRules);
-  } catch {
-    // No cache yet.
-  }
 }
 
 async function loadBundledTrackerBlockHosts(): Promise<void> {
   try {
     const raw = await fs.readFile(getBundledTrackerListPath(), 'utf-8');
-    const parsedHosts = parseRulesFromBlocklist(raw);
-    if (!parsedHosts.size) return;
-
-    blockedTrackerRules = new Set([...DEFAULT_BLOCKED_TRACKER_HOSTS, ...parsedHosts]);
-    blockedTrackerRuleIndex = buildBlockRuleIndex(blockedTrackerRules);
+    trackerRules = BlockRules.from([
+      ...DEFAULT_BLOCKED_TRACKER_HOSTS,
+      ...raw.split('\n').flatMap((line) => parseBlockRule(line) ?? []),
+    ]);
   } catch {
     // Missing local tracker list should not disable default tracker blocking.
   }
 }
 
-async function refreshAdBlockHostsFromLists(): Promise<void> {
-  const downloadedHosts = new Set<string>();
-
-  for (const listUrl of AD_BLOCK_LIST_URLS) {
-    try {
-      const listText = await fetchTextWithTimeout(listUrl, AD_BLOCK_FETCH_TIMEOUT_MS);
-      const parsedHosts = parseRulesFromBlocklist(listText);
-      for (const host of parsedHosts) {
-        downloadedHosts.add(host);
-      }
-    } catch {
-      // Ignore single-list failures and continue with remaining lists.
-    }
-  }
-
-  if (!downloadedHosts.size) return;
-
-  blockedAdRules = new Set([...DEFAULT_BLOCKED_AD_HOSTS, ...downloadedHosts]);
-  blockedAdRuleIndex = buildBlockRuleIndex(blockedAdRules);
+function shouldBlockRequest(details: Electron.OnBeforeRequestListenerDetails): boolean {
+  if ((!adBlockEnabled && !trackerBlockEnabled) || details.resourceType === 'mainFrame') return false;
   try {
-    await fs.writeFile(getAdBlockCachePath(), Array.from(downloadedHosts).join('\n'), 'utf-8');
-  } catch {
-    // Cache write failures should not disable blocking.
-  }
-}
-
-function scheduleAdBlockListRefresh(): void {
-  void refreshAdBlockHostsFromLists();
-  const interval = setInterval(() => {
-    void refreshAdBlockHostsFromLists();
-  }, AD_BLOCK_REFRESH_INTERVAL_MS);
-  interval.unref();
-}
-
-function isBlockedByRules(hostname: string, pathname: string, index: BlockRuleIndex): boolean {
-  const normalizedPathname = pathname.toLowerCase() || '/';
-  let candidate = hostname;
-  while (candidate) {
-    if (index.hosts.has(candidate)) return true;
-
-    const pathRules = index.hostPaths.get(candidate);
-    if (pathRules) {
-      for (const pathRule of pathRules) {
-        if (
-          normalizedPathname === pathRule ||
-          normalizedPathname.startsWith(pathRule + '/') ||
-          normalizedPathname.startsWith(pathRule + '?') ||
-          normalizedPathname.startsWith(pathRule + '#')
-        ) return true;
-      }
-    }
-
-    const nextDot = candidate.indexOf('.');
-    if (nextDot === -1) return false;
-    candidate = candidate.slice(nextDot + 1);
-  }
-  return false;
-}
-
-function shouldBlockRequest(url: string, resourceType: string): boolean {
-  if (resourceType === 'mainFrame') return false;
-
-  try {
-    const parsed = new URL(url);
-    const protocol = parsed.protocol.toLowerCase();
-    if (protocol !== 'http:' && protocol !== 'https:') return false;
-
-    const host = parsed.hostname.toLowerCase();
-    const pathname = parsed.pathname.toLowerCase();
+    const { protocol, hostname, pathname } = new URL(details.url);
+    if (!/^(?:https?|wss?):$/.test(protocol)) return false;
+    let pageHost = '';
+    try { pageHost = new URL(details.webContents?.getURL() ?? '').hostname; } catch { /* No page yet. */ }
     // Do not cancel Google Video streams based on ad telemetry tokens. Aborting
     // those media requests can strand the player before it switches to content.
-    const adBlocked = adBlockEnabled && isBlockedByRules(host, pathname, blockedAdRuleIndex);
-    const trackerBlocked = trackerBlockEnabled && isBlockedByRules(host, pathname, blockedTrackerRuleIndex);
-    return adBlocked || trackerBlocked;
+    const target = [hostname.toLowerCase(), pathname.toLowerCase(), pageHost.toLowerCase()] as const;
+    return (adBlockEnabled && adBlockLists.rules.matches(...target))
+      || (trackerBlockEnabled && trackerRules.matches(...target));
   } catch {
     return false;
   }
@@ -1465,29 +1259,6 @@ function normalizeSitePermissionSetting(value: unknown): SitePermissionSetting {
   return 'ask';
 }
 
-function normalizeSitePermissionOrigin(rawValue: string): string | null {
-  const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-
-  try {
-    const parsed = new URL(trimmed);
-    const protocol = parsed.protocol.toLowerCase();
-    if (protocol === 'http:' || protocol === 'https:') {
-      // Return just the hostname (no protocol) - includes subdomains
-      return parsed.hostname.toLowerCase();
-    }
-  } catch {
-    // If URL parsing fails, try to extract hostname directly
-    const withoutProtocol = trimmed.replace(/^https?:\/\//i, '');
-    const hostnameMatch = withoutProtocol.match(/^([^/\s:]+)/);
-    if (hostnameMatch) {
-      return hostnameMatch[1].toLowerCase();
-    }
-  }
-
-  return null;
-}
-
 function getSiteDisplayLabel(rawValue: string): string {
   const normalizedOrigin = normalizeSitePermissionOrigin(rawValue);
   if (normalizedOrigin) return normalizedOrigin;
@@ -1647,19 +1418,30 @@ async function loadPersistedSitePermissions(): Promise<void> {
   }
 }
 
+let sitePermissionWrite: Promise<unknown> = Promise.resolve();
 async function persistSitePermissions(): Promise<void> {
-  const payload: PersistedSitePermissions = {
-    origins: persistedSitePermissions,
-  };
-  await fs.writeFile(getSitePermissionsFilePath(), JSON.stringify(payload, null, 2), 'utf-8');
+  // Overlapping writes can leave an older or mixed file behind.
+  const write = sitePermissionWrite.then(async () => {
+    const payload: PersistedSitePermissions = {
+      origins: persistedSitePermissions,
+    };
+    const file = getSitePermissionsFilePath();
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(payload, null, 2), 'utf-8');
+    await fs.rename(`${file}.tmp`, file);
+  });
+  sitePermissionWrite = write.catch(() => undefined);
+  await write;
 }
 
 function normalizeAppState(value: unknown): PersistedAppState {
   if (typeof value !== 'object' || value === null) return {};
   const candidate = value as PersistedAppState;
   return {
+    cookieMode: normalizeCookieMode(candidate.cookieMode),
     onboardingCompleted: candidate.onboardingCompleted === true,
     youtubeAdBetaEnabled: candidate.youtubeAdBetaEnabled === true,
+    adBlockEnabled: candidate.adBlockEnabled === true,
+    trackerBlockEnabled: candidate.trackerBlockEnabled === true,
   };
 }
 
@@ -1670,6 +1452,9 @@ async function loadPersistedAppState(): Promise<void> {
     const normalized = normalizeAppState(parsed);
     onboardingCompleted = normalized.onboardingCompleted === true;
     youtubeAdBetaEnabled = normalized.youtubeAdBetaEnabled === true;
+    // Restored tabs load before the browser shell sends its preferences.
+    adBlockEnabled = normalized.adBlockEnabled === true;
+    trackerBlockEnabled = normalized.trackerBlockEnabled === true;
   } catch {
     onboardingCompleted = false;
     youtubeAdBetaEnabled = false;
@@ -1678,12 +1463,18 @@ async function loadPersistedAppState(): Promise<void> {
 
 async function persistAppState(): Promise<void> {
   const payload: PersistedAppState = {
+    cookieMode,
     onboardingCompleted,
     youtubeAdBetaEnabled,
+    adBlockEnabled,
+    trackerBlockEnabled,
   };
   // Preserve the latest preference when multiple windows update it together.
-  appStateWrite = appStateWrite.catch(() => undefined).then(() =>
-    fs.writeFile(getAppStateFilePath(), JSON.stringify(payload), 'utf-8'));
+  appStateWrite = appStateWrite.catch(() => undefined).then(async () => {
+    const file = getAppStateFilePath();
+    await fs.writeFile(`${file}.tmp`, JSON.stringify(payload), 'utf-8');
+    await fs.rename(`${file}.tmp`, file);
+  });
   await appStateWrite;
 }
 
@@ -2141,42 +1932,6 @@ function normalizeSemver(rawVersion: string): string {
   return rawVersion.trim().replace(/^[vV]/, '');
 }
 
-function parseSemverParts(rawVersion: string): {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string | null;
-} | null {
-  const normalized = normalizeSemver(rawVersion);
-  const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
-  if (!match) return null;
-
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: match[4] ?? null,
-  };
-}
-
-function compareSemver(left: string, right: string): number {
-  const a = parseSemverParts(left);
-  const b = parseSemverParts(right);
-  if (!a && !b) return 0;
-  if (!a) return -1;
-  if (!b) return 1;
-
-  if (a.major !== b.major) return a.major > b.major ? 1 : -1;
-  if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
-  if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
-
-  if (!a.prerelease && !b.prerelease) return 0;
-  if (!a.prerelease) return 1;
-  if (!b.prerelease) return -1;
-  if (a.prerelease === b.prerelease) return 0;
-  return a.prerelease > b.prerelease ? 1 : -1;
-}
-
 function pickInstallerAsset(release: GitHubRelease): GitHubReleaseAsset | null {
   return selectUpdateAsset(release.assets ?? [], process.platform, process.arch, installedUpdateFormat());
 }
@@ -2324,6 +2079,14 @@ function getComparableProcessMemoryKb(memory: Record<string, unknown>): number |
   return workingSetKb;
 }
 
+function cookieHost(cookie: Electron.Cookie): string {
+  return (cookie.domain ?? '').replace(/^\./, '').toLowerCase();
+}
+
+function removeCookie(ses: Electron.Session, cookie: Electron.Cookie): Promise<void> {
+  return ses.cookies.remove(`http${cookie.secure ? 's' : ''}://${cookieHost(cookie)}${cookie.path ?? '/'}`, cookie.name);
+}
+
 function setupPerformanceHandlers() {
   ipcMain.handle('perf-memory-snapshot', async () => {
     try {
@@ -2332,7 +2095,7 @@ function setupPerformanceHandlers() {
 
       for (const metric of metrics) {
         if (typeof metric.memory !== 'object' || metric.memory === null) continue;
-        const memory = metric.memory as Record<string, unknown>;
+        const memory = metric.memory as unknown as Record<string, unknown>;
         const comparableKb = getComparableProcessMemoryKb(memory);
         if (comparableKb !== null) {
           totalComparableKb += comparableKb;
@@ -2418,10 +2181,11 @@ function setupDownloadSession(ses: Electron.Session) {
   };
 
   // Every download gets a UUID so the renderer can track it
-  ses.on('will-download', (event, item, webContents) => {
+  ses.on('will-download', (_event, item, webContents) => {
     const downloadId = uuidv4(); // unique id for this download
     const filename = item.getFilename();
-    const sourceWindow = getHostWindowForContents(webContents ?? event.sender);
+    // Downloads the app starts itself have no page.
+    const sourceWindow = webContents ? getHostWindowForContents(webContents) : null;
 
     // Store the download item so we can cancel it later
     downloadMap.set(downloadId, item);
@@ -2439,7 +2203,7 @@ function setupDownloadSession(ses: Electron.Session) {
       filename,
       totalBytes: item.getTotalBytes(),
       },
-      webContents ?? event.sender,
+      webContents,
     );
 
     // Progress updates
@@ -2459,10 +2223,9 @@ function setupDownloadSession(ses: Electron.Session) {
     });
 
     // Finished
-    item.once('done', (e, state) => {
+    item.once('done', (_event, state) => {
       // Clean up the map
       downloadMap.delete(downloadId);
-      downloadWindowById.delete(downloadId);
 
       if (state === 'completed') {
         sendDownloadEvent(downloadId, 'download-done', {
@@ -2475,6 +2238,8 @@ function setupDownloadSession(ses: Electron.Session) {
           error: state,
         });
       }
+      // The event above still needs the owning window.
+      downloadWindowById.delete(downloadId);
     });
 
     // Make the save dialog appear (optional)
@@ -2488,13 +2253,10 @@ function setupDownloadHandlers() {
   // Renderer wants to cancel a download
   ipcMain.handle('download-cancel', async (_, id: string) => {
     const item = downloadMap.get(id);
-    if (item && item.getState() === 'progressing') {
-      item.cancel();
-      downloadMap.delete(id);
-      downloadWindowById.delete(id);
-      return true;
-    }
-    return false;
+    if (!item) return false;
+    // Interrupted downloads can be canceled too. The done event cleans up the maps.
+    item.cancel();
+    return true;
   });
 
   // Open file/folder from renderer
@@ -2522,12 +2284,13 @@ function setupVersionExposure() {
 
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
     const url = details.url || '';
+    const headers = cookieMode === 'block-all'
+      ? withoutHeader(details.requestHeaders, 'cookie') : { ...details.requestHeaders };
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      callback({ requestHeaders: details.requestHeaders });
+      callback({ requestHeaders: headers });
       return;
     }
 
-    const headers = { ...details.requestHeaders };
     headers['X-Mira-Version'] = miraVersion;
     headers['Sec-CH-UA'] = getSecChUaHeader(miraVersion);
     headers['Sec-CH-UA-Full-Version-List'] = getSecChUaFullVersionListHeader(miraVersion);
@@ -2597,12 +2360,10 @@ function setupWebviewTabOpenHandler() {
         });
       });
     }
-    if (contents.getType() !== 'devtools') {
-      const currentUserAgent = contents.getUserAgent();
-      const sanitized = buildMiraUserAgent(currentUserAgent);
-      if (sanitized && sanitized !== currentUserAgent) {
-        contents.setUserAgent(sanitized);
-      }
+    const currentUserAgent = contents.getUserAgent();
+    const sanitized = buildMiraUserAgent(currentUserAgent);
+    if (sanitized && sanitized !== currentUserAgent) {
+      contents.setUserAgent(sanitized);
     }
 
     if (contents.getType() === 'window') {
@@ -2821,7 +2582,8 @@ function setupWebviewTabOpenHandler() {
         && !isAppDevToolsChord
       ) return;
 
-      event.preventDefault();
+      // Pages use Escape for their own dialogs, menus and fullscreen, so also let it through.
+      if (!isStopLoadingKey) event.preventDefault();
 
       if (isNewTabChord) {
         hostWindow.webContents.send('app-shortcut', 'new-tab');
@@ -3361,8 +3123,7 @@ function setupSitePermissionHandlers() {
       const originsMap = new Map<string, { origin: string; siteLabel: string; cookieCount: number }>();
       
       for (const cookie of cookies) {
-        const domain = cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain;
-        const origin = domain.toLowerCase();
+        const origin = cookieHost(cookie);
         
         if (!originsMap.has(origin)) {
           originsMap.set(origin, {
@@ -3398,11 +3159,7 @@ function setupSitePermissionHandlers() {
       
       // Delete cookies matching the origin
       for (const cookie of cookies) {
-        const domain = cookie.domain.startsWith('.') ? cookie.domain.slice(1) : cookie.domain;
-        if (domain.toLowerCase() === origin.toLowerCase()) {
-          const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
-          await ses.cookies.remove(url, cookie.name);
-        }
+        if (cookieHost(cookie) === origin.toLowerCase()) await removeCookie(ses, cookie);
       }
       
       return { ok: true };
@@ -3419,8 +3176,7 @@ function setupSitePermissionHandlers() {
       
       // Delete all cookies
       for (const cookie of cookies) {
-        const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
-        await ses.cookies.remove(url, cookie.name);
+        await removeCookie(ses, cookie);
       }
       
       return { ok: true };
@@ -3516,15 +3272,16 @@ function setupSitePermissionHandlers() {
     if (!host || host.isDestroyed() || host.id !== event.sender.id) return false;
 
     const hostWindow = BrowserWindow.fromWebContents(host);
-    if (!await confirmContentsClose(target)) return false;
+    if (!await confirmUserClose(target)) return false;
     if (target.isDestroyed()) return true;
-    await allowContentsClose(target);
+    const responsive = await allowContentsClose(target);
+    if (target.isDestroyed()) return true;
     pendingWebviewCloseRequestsByWebContentsId.set(webContentsId, {
       type: 'tab',
       tabId,
       hostWindowId: hostWindow && !hostWindow.isDestroyed() ? hostWindow.id : null,
     });
-    target.close({ waitForBeforeUnload: true });
+    target.close({ waitForBeforeUnload: responsive });
     return true;
   });
 
@@ -3699,6 +3456,12 @@ function setupSessionHandlers() {
   });
 }
 
+function reachableWindowBounds(bounds: Bounds): Bounds {
+  const primary = screen.getPrimaryDisplay();
+  const others = screen.getAllDisplays().filter((display) => display.id !== primary.id);
+  return reachableBounds(bounds, [primary, ...others].map((display) => display.workArea));
+}
+
 function applyWindowStateFromSnapshot(
   win: BrowserWindow,
   snapshot: WindowSessionSnapshot | undefined,
@@ -3706,7 +3469,7 @@ function applyWindowStateFromSnapshot(
   if (!snapshot || win.isDestroyed()) return;
 
   if (snapshot.bounds) {
-    win.setBounds(snapshot.bounds);
+    win.setBounds(reachableWindowBounds(snapshot.bounds));
   }
   if (snapshot.isMaximized) {
     win.maximize();
@@ -4020,9 +3783,14 @@ function toggleWindowDevTools(win: BrowserWindow): boolean {
 function setupAdBlocker(ses: Electron.Session = session.defaultSession) {
   registerYoutubeAdPreload(ses);
   ses.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: shouldBlockRequest(details.url, details.resourceType) });
+    callback({ cancel: shouldBlockRequest(details) });
   });
 
+  // A blocked frame or image would otherwise leave an error box in the page.
+  ses.webRequest.onErrorOccurred((details) => {
+    if (details.error !== 'net::ERR_BLOCKED_BY_CLIENT' || !['subFrame', 'image'].includes(details.resourceType)) return;
+    try { details.webContents?.send('mira-content-blocked', details.url); } catch { /* The page is closing. */ }
+  });
 }
 
 function setupBlockingSettingsHandlers() {
@@ -4046,7 +3814,11 @@ function setupBlockingSettingsHandlers() {
     return true;
   });
   ipcMain.handle('settings-set-ad-block-enabled', async (_, enabled: unknown) => {
-    adBlockEnabled = enabled !== false;
+    const next = enabled !== false;
+    if (adBlockEnabled !== next) {
+      adBlockEnabled = next;
+      await Promise.all([adBlockLists.setEnabled(next), persistAppState().catch(() => undefined)]);
+    }
     return adBlockEnabled;
   });
 
@@ -4064,9 +3836,24 @@ function setupBlockingSettingsHandlers() {
   });
 
   ipcMain.handle('settings-set-tracker-block-enabled', async (_, enabled: unknown) => {
-    trackerBlockEnabled = enabled !== false;
+    const next = enabled !== false;
+    if (trackerBlockEnabled !== next) {
+      trackerBlockEnabled = next;
+      await persistAppState().catch(() => undefined);
+    }
     return trackerBlockEnabled;
   });
+
+  ipcMain.handle('settings-set-cookie-mode', async (_event, mode: unknown) => {
+    const next = normalizeCookieMode(mode);
+    if (cookieMode !== next) {
+      cookieMode = next;
+      cookieBlocker.setBlocking(cookieMode === 'block-all');
+      await persistAppState().catch(() => undefined);
+    }
+    return cookieMode;
+  });
+  ipcMain.handle('settings-other-site-cookies-blocked', () => otherSiteCookiesBlocked);
 
   ipcMain.handle('settings-set-quit-on-last-window-close', async (_, enabled: unknown) => {
     quitOnLastWindowClose = isMacOS && enabled === true;
@@ -4197,8 +3984,8 @@ function setupWindowControlsHandlers() {
         // window maximized or overwrite its restored bounds with fullscreen dimensions.
         const exitState = (eventName: 'leave-full-screen' | 'unmaximize', change: () => void) =>
           new Promise<void>((resolve) => {
-            const done = () => { sourceWindow.off(eventName, done); sourceWindow.off('closed', done); resolve(); };
-            sourceWindow.once(eventName, done);
+            const done = () => { sourceWindow.off(eventName as 'unmaximize', done); sourceWindow.off('closed', done); resolve(); };
+            sourceWindow.once(eventName as 'unmaximize', done);
             sourceWindow.once('closed', done);
             change();
           });
@@ -4816,27 +4603,30 @@ function setupWindowControlsHandlers() {
       ];
     } else if (mediaType === 'image' || !!resolvedSrcUrl) {
       const canOpenImageInNewTab = canOpenInNewTab(resolvedSrcUrl);
+      const isImage = mediaType !== 'video' && mediaType !== 'audio';
+      const mediaLabel = isImage ? 'Image' : mediaType === 'video' ? 'Video' : 'Audio';
       template = [
-        menuItem('Open Image in New Tab', 'open-url-in-new-tab', {
+        menuItem(`Open ${mediaLabel} in New Tab`, 'open-url-in-new-tab', {
           enabled: canOpenImageInNewTab,
           extra: {
             url: resolvedSrcUrl,
             baseUrl: pageURL,
           },
         }),
-        menuItem('Save Image As', 'download-url', {
-          enabled: !!resolvedSrcUrl,
+        menuItem(`Save ${mediaLabel} As`, 'download-url', {
+          // A stream has no file to save.
+          enabled: !!resolvedSrcUrl && (isImage || !resolvedSrcUrl.startsWith('blob:')),
           extra: {
             url: resolvedSrcUrl,
           },
         }),
-        menuItem('Copy Image', 'copy-image-at', {
+        ...(isImage ? [menuItem('Copy Image', 'copy-image-at', {
           extra: {
             x: x ?? 0,
             y: y ?? 0,
           },
-        }),
-        menuItem('Copy Image Address', 'copy-text', {
+        })] : []),
+        menuItem(`Copy ${mediaLabel} Address`, 'copy-text', {
           enabled: !!resolvedSrcUrl,
           extra: {
             text: resolvedSrcUrl,
@@ -5159,10 +4949,8 @@ function setupWindowControlsHandlers() {
   setupGitRepositories(win => privatePartitionsByWindow.has(win.id));
   ipcMain.handle('dialog-open-file-url', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const result = await dialog.showOpenDialog(win && !win.isDestroyed() ? win : undefined, {
-      title: 'Open File',
-      properties: ['openFile'],
-    });
+    const options: Electron.OpenDialogOptions = { title: 'Open File', properties: ['openFile'] };
+    const result = await (win && !win.isDestroyed() ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
     if (result.canceled || !result.filePaths[0]) return '';
     return pathToFileURL(result.filePaths[0]).toString();
   });
@@ -5426,7 +5214,7 @@ function setupMacDockMenu() {
       click: () => createWindow(),
     },
   ]);
-  app.dock.setMenu(dockMenu);
+  app.dock?.setMenu(dockMenu);
 }
 
 function setupWindowsJumpList() {
@@ -5460,25 +5248,22 @@ function setupWindowsJumpList() {
 }
 
 function setupApplicationMenu() {
-  const template = [
-    ...(isMacOS
-      ? [
-          {
-            label: app.name,
-            submenu: [
-              { role: 'about' },
-              { type: 'separator' },
-              { role: 'services' },
-              { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
-              { type: 'separator' },
-              { role: 'quit' },
-            ],
-          },
-        ]
-      : []),
+  const appMenu: MenuItemConstructorOptions = {
+    label: app.name,
+    submenu: [
+      { role: 'about' },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' },
+    ],
+  };
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMacOS ? [appMenu] : []),
     {
       label: 'File',
       submenu: [
@@ -5684,6 +5469,7 @@ function createWindow(
     privatePartitions.add(privatePartition);
     const privateSession = session.fromPartition(privatePartition, { cache: false });
     pictureInPicture?.registerSession(privateSession);
+    cookieBlocker.add(privateSession, true);
     privateSession.setUserAgent(session.defaultSession.getUserAgent());
     setupSessionPermissions(privateSession);
     setupAdBlocker(privateSession);
@@ -5692,7 +5478,7 @@ function createWindow(
     setupDownloadSession(privateSession);
   }
   const sourceBounds = sourceWindow && !sourceWindow.isDestroyed() ? sourceWindow.getBounds() : null;
-  const restoreBounds = restoreSnapshot?.bounds;
+  const restoreBounds = restoreSnapshot?.bounds && reachableWindowBounds(restoreSnapshot.bounds);
   const requestedBounds = options?.initialBounds;
   const win = new BrowserWindow({
     x:
@@ -5912,6 +5698,7 @@ function createWindow(
     privatePartitionsByWindow.delete(win.id);
     if (privatePartition && ![...privatePartitionsByWindow.values()].includes(privatePartition)) {
       const privateSession = session.fromPartition(privatePartition);
+      cookieBlocker.remove(privateSession);
       // A popup must not keep a closed private session alive.
       for (const contents of electronWebContents.getAllWebContents()) {
         if (!contents.isDestroyed() && contents.session === privateSession) contents.close();
@@ -6256,9 +6043,10 @@ app.whenReady().then(async () => {
     void historyStore.list().then(broadcastHistoryChange).catch(() => undefined);
   }, 60_000);
   historyExpiryTimer.unref();
-  await loadCachedAdBlockHosts().catch(() => undefined);
   await loadBundledTrackerBlockHosts().catch(() => undefined);
+  cookieBlocker.add(session.defaultSession);
   await loadPersistedAppState().catch(() => undefined);
+  await adBlockLists.setEnabled(adBlockEnabled);
   await loadPersistedSitePermissions().catch(() => undefined);
   await loadPersistedSessionSnapshot().catch(() => undefined);
   await loadRecentlyClosed();
@@ -6303,7 +6091,8 @@ app.whenReady().then(async () => {
   setupApplicationMenu();
   setupMacDockMenu();
   setupWindowsJumpList();
-  scheduleAdBlockListRefresh();
+  // Replaced by the compact rule cache.
+  void fs.rm(path.join(app.getPath('userData'), 'adblock-hosts-v1.txt'), { force: true }).catch(() => undefined);
   setupDownloadHandlers();
 
   await setupWebApps({

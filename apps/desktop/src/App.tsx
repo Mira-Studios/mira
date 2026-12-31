@@ -350,6 +350,7 @@ function Browser() {
 
       void Promise.allSettled([
         electron.ipcRenderer.invoke('settings-set-picture-in-picture', { onTabSwitch: settings.pipOnTabSwitch, onWindowHidden: settings.pipOnWindowHidden, themeId: settings.themeId }),
+        electron.ipcRenderer.invoke('settings-set-cookie-mode', settings.cookieMode),
         electron.ipcRenderer.invoke('settings-set-devtools-open-mode', settings.devToolsOpenMode),
         electron.ipcRenderer.invoke('settings-set-window-suspension', {
           enabled: settings.suspendMinimizedWindows,

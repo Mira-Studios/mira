@@ -82,6 +82,18 @@ export function sitePermissionLabel(id: SitePermissionId): string {
     : SITE_PERMISSION_LABELS[id as KnownSitePermissionId];
 }
 
+/** Site settings are keyed by host. Normalizing a saved key again returns the same key. */
+export function normalizeSitePermissionOrigin(rawValue: string): string | null {
+  const trimmed = rawValue.trim();
+  const isWebUrl = /^https?:\/\//i.test(trimmed);
+  if (!trimmed || (!isWebUrl && trimmed.includes('://'))) return null;
+  try {
+    return new URL(isWebUrl ? trimmed : `http://${trimmed}`).hostname.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
 // These APIs do not need a permission prompt. Explicit per-site settings win.
 export function automaticSitePermissionDecision(
   permission: string,
@@ -226,7 +238,7 @@ export function describeSitePermissionRequest(permissionIds: SitePermissionId[])
     case 'unknown':
     default:
       return firstPermissionId.startsWith('other:')
-        ? `Use the ?${firstPermissionId.slice(6)}? permission`
+        ? `Use the “${firstPermissionId.slice(6)}” permission`
         : 'Use an unrecognized browser permission';
   }
 }
