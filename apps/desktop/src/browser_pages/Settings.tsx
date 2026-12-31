@@ -2,12 +2,13 @@ import type { AddressBarPosition } from '../features/settings/addressBarPlacemen
 import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel } from '../../electron/sitePermissionPolicy';
 import { confirmDialog } from '../components/appDialogs';
 import { Children, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { AppWindow, Check, ChevronLeft, Cookie, Globe, RefreshCw, Trash2, ChevronDown, ChevronRight, ChevronUp, Code2, Palette, PanelsTopLeft, Search, Settings2, Shield, UserRound } from 'lucide-react';
+import { AppWindow, Check, ChevronLeft, Cookie, Globe, KeyRound, RefreshCw, Trash2, ChevronDown, ChevronRight, ChevronUp, Code2, Palette, PanelsTopLeft, Search, Settings2, Shield, UserRound } from 'lucide-react';
 import './Settings.css';
 import appIcon from '../assets/mira_icon.png';
 import appWordmark from '../assets/mira.png';
 import NewTabAppearanceSettings from './NewTabAppearanceSettings';
 import ProfileSettings from './ProfileSettings';
+import SavedPasswords from '../features/passwords/SavedPasswords';
 import SidebarSettings from './SidebarSettings';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
@@ -121,7 +122,7 @@ type SetDefaultBrowserResponse = {
 
 type SettingsSectionId = 'general' | 'search' | 'appearance' | 'layout' | 'profiles' | 'workspaces' | 'workspace' | 'privacy-security' | 'app' | 'dev';
 
-type PrivacySecuritySubsection = 'site-permissions' | 'cookies';
+type PrivacySecuritySubsection = 'site-permissions' | 'cookies' | 'passwords';
 
 const SETTINGS_SECTION_ICONS = {
   general: Settings2,
@@ -1142,7 +1143,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     const hash = activeTabUrl.includes('#') ? activeTabUrl.slice(activeTabUrl.indexOf('#')) : '';
     const params = parseHashParams(hash);
     const subsectionParam = params.subsection ?? '';
-    if (subsectionParam === 'site-permissions' || subsectionParam === 'cookies') {
+    if (subsectionParam === 'site-permissions' || subsectionParam === 'cookies' || subsectionParam === 'passwords') {
       setPrivacySecuritySubsection(subsectionParam as PrivacySecuritySubsection);
     } else {
       setPrivacySecuritySubsection(null);
@@ -2061,6 +2062,16 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     {historyRetentionError && <p className="privacy-notice" role="alert">{historyRetentionError}</p>}
                   </SettingsGroup>
                   <SettingsGroup>
+                    <div className="settings-card-header"><h3 className="settings-card-title">Passwords</h3></div>
+                    <div className="privacy-navigation">
+                      <button type="button" className="privacy-navigation-row" onClick={() => openPrivacySubsection('passwords')}>
+                        <KeyRound size={20} aria-hidden="true" />
+                        <span><strong>Saved passwords</strong><small>See, copy, and delete the passwords Mira remembers.</small></span>
+                        <ChevronRight size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </SettingsGroup>
+                  <SettingsGroup>
                     <div className="settings-card-header"><h3 className="settings-card-title">Sites</h3></div>
                     <div className="privacy-navigation">
                       <button type="button" className="privacy-navigation-row" onClick={() => openPrivacySubsection('site-permissions')}>
@@ -2075,6 +2086,13 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                       </button>
                     </div>
                   </SettingsGroup>
+                </>
+              )}
+
+              {privacySecuritySubsection === 'passwords' && (
+                <>
+                  <button type="button" className="privacy-back" onClick={() => openPrivacySubsection(null)}><ChevronLeft size={16} aria-hidden="true" />Back</button>
+                  <SavedPasswords />
                 </>
               )}
 

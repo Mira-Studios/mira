@@ -15,6 +15,7 @@ import FindBar from './components/FindBar';
 import TopBar from './components/TopBar';
 import RestoreTabsPrompt from './components/RestoreTabsPrompt';
 import SiteInteractionPrompts from './components/SiteInteractionPrompts';
+import PasswordPrompts from './features/passwords/PasswordPrompts';
 import ProfileEditor from './components/ProfileEditor';
 import ProfilePicker from './browser_pages/ProfilePicker';
 import UpdatePrompt, { type UpdateCheckPayload } from './components/UpdatePrompt';
@@ -521,6 +522,7 @@ function Browser() {
             <TabView />
             <GitRepositoryDock />
             <DevToolsDock />
+            <PasswordPrompts activeId={getWebContentsIdForTab(activeId)} />
             <SiteInteractionPrompts scope={{ tabId: activeId, webContentsId: getWebContentsIdForTab(activeId) }} />
           </div>
         </div>
