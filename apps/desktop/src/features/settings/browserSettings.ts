@@ -1,5 +1,6 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
+import { normalizeFingerprintSites } from '../../../electron/fingerprintSites';
 import { WORKSPACE_SETTING_KEYS, workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
@@ -92,6 +93,8 @@ export type BrowserSettings = {
   youtubeAdBlockBetaEnabled: boolean;
   trackerBlockEnabled: boolean;
   quitOnLastWindowClose: boolean;
+  fingerprintProtection: boolean;
+  fingerprintOffSites: string[];
   openExternalLinksInNewWindow: boolean;
   showNewTabBranding: boolean;
   disableNewTabIntro: boolean;
@@ -149,6 +152,8 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   youtubeAdBlockBetaEnabled: false,
   trackerBlockEnabled: false,
   quitOnLastWindowClose: false,
+  fingerprintProtection: false,
+  fingerprintOffSites: [],
   openExternalLinksInNewWindow: true,
   showNewTabBranding: false,
   disableNewTabIntro: false,
@@ -537,6 +542,8 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
       normalizeAdBlockEnabled(candidate.adBlockEnabled),
     ),
     quitOnLastWindowClose: normalizeQuitOnLastWindowClose(candidate.quitOnLastWindowClose),
+    fingerprintProtection: candidate.fingerprintProtection === true,
+    fingerprintOffSites: normalizeFingerprintSites(candidate.fingerprintOffSites),
     openExternalLinksInNewWindow:
       typeof candidate.openExternalLinksInNewWindow === 'boolean'
         ? candidate.openExternalLinksInNewWindow

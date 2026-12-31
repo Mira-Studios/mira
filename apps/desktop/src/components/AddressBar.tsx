@@ -50,6 +50,7 @@ import { isEditorUrl, saveEditor } from '../features/editor/editorLifecycle';
 import FileTypeIcon from '../features/tabs/FileTypeIcon';
 import GitButton from '../features/git/GitButton';
 import { useGitRepository } from '../features/git/GitProvider';
+import { FingerprintSiteSwitch } from '../features/fingerprint/Fingerprint';
 import { useSidebarSettings } from '../features/sidebar/useSidebarSettings';
 import { saveBrowserSettings } from '../features/settings/browserSettings';
 
@@ -1109,6 +1110,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
                 >
                   Manage Permissions for This Site
                 </button>
+                <FingerprintSiteSwitch url={activeUrl ?? ''} />
               </div>
             )}
           </div>
