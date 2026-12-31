@@ -1,4 +1,5 @@
 // Run after building the renderer: electron electron/backgroundImages.smoke.ts
+import '../tests/backgroundWindows.electron.ts';
 import { app, BrowserWindow, dialog, nativeImage, net, ipcMain } from 'electron';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';

@@ -68,9 +68,9 @@ export default function LayoutCreator() {
   }, [layoutName, layoutAuthor, values, livePreviewEnabled]);
 
   useEffect(() => {
-    if (livePreviewEnabled) return;
-    const settingsLayoutId = getBrowserSettings().layoutId;
-    applyLayout(getLayoutById(settingsLayoutId));
+    if (!livePreviewEnabled) return;
+    // Turning the preview off or leaving the page brings back the selected layout.
+    return () => applyLayout(getLayoutById(getBrowserSettings().layoutId));
   }, [livePreviewEnabled]);
 
   const handleExport = () => {
@@ -226,7 +226,8 @@ export default function LayoutCreator() {
                   <select
                     value={values[key] ?? ''}
                     onChange={(e) => {
-                      setValues((prev) => ({ ...prev, [key]: e.currentTarget.value }));
+                      const { value } = e.currentTarget;
+                      setValues((prev) => ({ ...prev, [key]: value }));
                       setExportMessage('');
                     }}
                     className="theme-input settings-select-input settings-setting-control creator-value-input"
@@ -241,7 +242,8 @@ export default function LayoutCreator() {
                   <input
                     value={values[key] ?? ''}
                     onChange={(e) => {
-                      setValues((prev) => ({ ...prev, [key]: e.currentTarget.value }));
+                      const { value } = e.currentTarget;
+                      setValues((prev) => ({ ...prev, [key]: value }));
                       setExportMessage('');
                     }}
                     className="theme-input settings-text-input settings-setting-control creator-value-input creator-code-input"
