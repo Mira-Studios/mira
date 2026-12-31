@@ -1620,23 +1620,26 @@ export default function TabView() {
     if (params.mediaType === 'image' || !!params.srcURL) {
       const resolvedSrcUrl = resolveContextMenuUrl(params.srcURL, params.pageURL);
       const canOpenImageInNewTab = canOpenInNewTab(resolvedSrcUrl);
+      const isImage = params.mediaType !== 'video' && params.mediaType !== 'audio';
+      const mediaLabel = isImage ? 'Image' : params.mediaType === 'video' ? 'Video' : 'Audio';
       return [
-        item('Open Image in New Tab', () =>
+        item(`Open ${mediaLabel} in New Tab`, () =>
           openInNewTabFromMenu(resolvedSrcUrl, params.pageURL, pageMenuState.tabId), {
           disabled: !canOpenImageInNewTab,
         }),
         item(
-          'Save Image As',
+          `Save ${mediaLabel} As`,
           () => runWebviewContextAction('download-url', { url: resolvedSrcUrl }),
           {
-            disabled: !resolvedSrcUrl,
+            // A stream has no file to save.
+            disabled: !resolvedSrcUrl || (!isImage && resolvedSrcUrl.startsWith('blob:')),
           },
         ),
-        item('Copy Image', () =>
+        ...(isImage ? [item('Copy Image', () =>
           runWebviewContextAction('copy-image-at', { x: params.x, y: params.y }),
-        ),
+        )] : []),
         item(
-          'Copy Image Address',
+          `Copy ${mediaLabel} Address`,
           () => runWebviewContextAction('copy-text', { text: resolvedSrcUrl }),
           {
             disabled: !resolvedSrcUrl,
