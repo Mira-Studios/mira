@@ -385,10 +385,12 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
     (url?: string, options?: { activate?: boolean; toIndex?: number }) => {
       const settings = getBrowserSettings();
       const requestedUrl = url?.trim() ? url : settings.newTabPage;
+
       let resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
       if (resolvedUrl.startsWith('http://') && !isHttpAllowed(resolvedUrl)) {
         resolvedUrl = upgradeToHttps(resolvedUrl);
       }
+
       const tab = createInitialTab(resolvedUrl);
 
       setTabs((previous) => {
