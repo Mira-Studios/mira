@@ -18,5 +18,6 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <FingerprintSync />
     <App />
+
   </StrictMode>,
 );
