@@ -34,10 +34,10 @@ await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const url = `http://127.0.0.1:${address.port}/`;
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
-  MIRA_PROFILE_TEST_CONTROL: root,
+  MIRA_PROFILE_TEST_CONTROL: root, MIRA_TEST_PAGE_FOCUS: '1',
 };
 delete environment.ELECTRON_RUN_AS_NODE;
 const child = spawn(createRequire(import.meta.url)('electron') as string, [fixture], {
@@ -169,6 +169,10 @@ try {
   await until(
     async () => await evaluate<boolean>(`!!document.querySelector('[data-tab-id]')`),
     'Reload completes',
+  );
+  // The expanding sidebar can slide under the real, resting pointer. Only simulated hovers count here.
+  await evaluate(
+    `for (const type of ['mouseover', 'mouseout']) window.addEventListener(type, event => { if (event.isTrusted) event.stopImmediatePropagation(); }, true); true`,
   );
   await settings({
     sidebarEnabled: true,

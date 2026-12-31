@@ -45,7 +45,7 @@ test('assertions preserve user handles, validate RP, user verification and allow
     );
   const result = complete(assertion(auth()));
   assert.equal(result.id, id.toString('base64url'));
-  assert.equal(result.response.userHandle, 'BA');
+  assert.equal('userHandle' in result.response && result.response.userHandle, 'BA');
   const client = Buffer.from(result.response.clientDataJSON, 'base64url');
   assert.deepEqual(hash(client), fields.get(2));
   assert.deepEqual(JSON.parse(client.toString()), {
@@ -94,6 +94,7 @@ test('registration returns a discoverable credential, SPKI and anonymous attesta
   const result = request.complete(cbor.encodeCanonical(new Map([[2, data]])));
   assert.equal(result.id, id.toString('base64url'));
   const response = result.response;
+  assert.ok('attestationObject' in response);
   assert.equal(
     response.publicKey,
     publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
