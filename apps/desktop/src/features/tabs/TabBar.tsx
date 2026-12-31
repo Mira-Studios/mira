@@ -717,7 +717,22 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
 
     ipc.on('tab-native-context-command', onNativeContextCommand);
     return () => ipc.off('tab-native-context-command', onNativeContextCommand);
-  }, [newTabToRight, reloadTab, unloadEditorTab, duplicateTab, toggleTabPinned, createTabGroup, moveTabToGroup, closeTab, closeOtherTabs, closeTabsToRight, sleepTabs, sleepOtherTabs, orientation, tabs]);
+  }, [
+    newTabToRight,
+    reloadTab,
+    unloadEditorTab,
+    duplicateTab,
+    toggleTabPinned,
+    createTabGroup,
+    moveTabToGroup,
+    closeTab,
+    closeOtherTabs,
+    closeTabsToRight,
+    sleepTabs,
+    sleepOtherTabs,
+    orientation,
+    tabs,
+  ]);
 
   useEffect(() => {
     if (!draggingTabId) return;
@@ -1519,13 +1534,13 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                         y: event.clientY,
                         hasTabsToRight,
                         hasOtherTabs,
+                        canSleepTab: sleepableTabIds([tab.id], { skipAudible: false }).length > 0,
+                        canSleepOthers: sleepableTabIds(otherTabIds(tab.id), { skipAudible: true }).length > 0,
                         isPinned: tab.isPinned === true,
                         groupId: tab.group?.id,
                         groups: groups.map(({ id, name }) => ({ id, name })),
                         isVertical,
                         isEditor: isEditorUrl(tab.url),
-                        canSleepTab: sleepableTabIds([tab.id], { skipAudible: false }).length > 0,
-                        canSleepOthers: sleepableTabIds(otherTabIds(tab.id), { skipAudible: true }).length > 0,
                       })
                       .catch(() => undefined);
                     return;

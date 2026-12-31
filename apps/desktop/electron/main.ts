@@ -4239,13 +4239,13 @@ function setupWindowControlsHandlers() {
       y?: unknown;
       hasTabsToRight?: unknown;
       hasOtherTabs?: unknown;
+      canSleepTab?: unknown;
+      canSleepOthers?: unknown;
       isPinned?: unknown;
       groupId?: unknown;
       groups?: unknown;
       isVertical?: unknown;
       isEditor?: unknown;
-      canSleepTab?: unknown;
-      canSleepOthers?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;

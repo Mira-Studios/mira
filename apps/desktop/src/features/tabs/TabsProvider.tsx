@@ -2,9 +2,9 @@ import { normalizeTabGroup, orderGroupedTabs, moveTabGroup as moveGroupTabs, rem
 import { promptDialog } from '../../components/appDialogs';
 import { usePendingTabPrompts } from './usePendingTabPrompts';
 import { promptMatchesTab } from './tabPromptScope';
-import { isTabSleepProtected, selectTabIdsToSleep, type SleepCandidate, type SleepGuards } from './tabSleep';
 import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef, useEffectEvent } from 'react';
 import { electron } from '../../electronBridge';
+import { isTabSleepProtected, selectTabIdsToSleep, type SleepCandidate, type SleepGuards } from './tabSleep';
 import type { DevToolsDockState } from '../../../electron/devTools';
 import { 
   getBrowserSettings, 
