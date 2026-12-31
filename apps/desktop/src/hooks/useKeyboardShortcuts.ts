@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { electron } from '../electronBridge';
 
-type ScrollPageCommand = 'page-down' | 'page-up' | 'top' | 'bottom';
+type ScrollPageCommand = 'page-down' | 'page-up' | 'line-down' | 'line-up' | 'top' | 'bottom';
 
 interface UseKeyboardShortcutsProps {
   tabs: Array<{ id: string }>;
@@ -76,6 +76,29 @@ interface IpcShortcutState {
   activateTabByNumber: (number: number) => void;
   bookmarkCurrentPage: UseKeyboardShortcutsProps['bookmarkCurrentPage'];
   bookmarkAllTabs: UseKeyboardShortcutsProps['bookmarkAllTabs'];
+}
+
+/** Leave keys to focused controls that use them, so buttons, menus and lists stay operable. */
+function getScrollCommand(
+  event: KeyboardEvent, target: HTMLElement | null, isEditable: boolean,
+): ScrollPageCommand | null {
+  if (isEditable || event.altKey || event.ctrlKey || event.metaKey) return null;
+  if (target?.closest('select, audio, video, [role="menu"], [role="listbox"], [role="tablist"], [role="slider"], [role="radiogroup"], [role="dialog"]')) return null;
+  const isOfflineGameActive = document.body.dataset.miraOfflineGameActive === 'true';
+  switch (event.key) {
+    case ' ':
+      if (isOfflineGameActive || target?.closest('button, a[href], summary, [role="button"]')) return null;
+      return event.shiftKey ? 'page-up' : 'page-down';
+    case 'ArrowUp':
+      return isOfflineGameActive || event.shiftKey ? null : 'line-up';
+    case 'ArrowDown':
+      return event.shiftKey ? null : 'line-down';
+    case 'PageUp': return 'page-up';
+    case 'PageDown': return 'page-down';
+    case 'Home': return event.shiftKey ? null : 'top';
+    case 'End': return event.shiftKey ? null : 'bottom';
+    default: return null;
+  }
 }
 
 /**
@@ -196,16 +219,14 @@ export function useKeyboardShortcuts({
         tagName === 'input' || tagName === 'textarea' || target?.isContentEditable === true;
       const isAddressBarTarget = target === addressInputRef.current;
       if (isEditableTarget && !isAddressBarTarget) return;
-      if (e.repeat) return;
 
       const isPrimaryModifier = isMacOS ? e.metaKey : e.ctrlKey;
       const key = e.key.toLowerCase();
       const isPageUp = key === 'pageup';
       const isPageDown = key === 'pagedown';
-      const isArrowUp = key === 'arrowup';
-      const isArrowDown = key === 'arrowdown';
-      const isSpace = e.key === ' ' || key === 'spacebar';
-      const isOfflineGameActive = document.body.dataset.miraOfflineGameActive === 'true';
+      const scrollKey = getScrollCommand(e, target, isEditableTarget);
+      // Holding a key repeats scrolling, but never a shortcut.
+      if (e.repeat && !scrollKey) return;
 
       if (isPrimaryModifier && !e.shiftKey && key === 't') {
         e.preventDefault();
@@ -372,8 +393,7 @@ export function useKeyboardShortcuts({
       }
 
       if (!isPrimaryModifier && !e.altKey && !e.shiftKey && key === 'escape') {
-        e.preventDefault();
-        e.stopPropagation();
+        // Menus, popups and address suggestions also close on Escape, so let it continue.
         stopLoading();
         return;
       }
@@ -497,41 +517,10 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      if (!isPrimaryModifier && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        if (
-          (!isOfflineGameActive && !e.shiftKey && isSpace && !isEditableTarget) ||
-          (isArrowDown && !isEditableTarget) ||
-          isPageDown
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          scrollPage('page-down');
-          return;
-        }
-
-        if (
-          (!isOfflineGameActive && e.shiftKey && isSpace && !isEditableTarget) ||
-          (!isOfflineGameActive && isArrowUp && !isEditableTarget) ||
-          isPageUp
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          scrollPage('page-up');
-          return;
-        }
-
-        if (!e.shiftKey && key === 'home') {
-          e.preventDefault();
-          e.stopPropagation();
-          scrollPage('top');
-          return;
-        }
-
-        if (!e.shiftKey && key === 'end') {
-          e.preventDefault();
-          e.stopPropagation();
-          scrollPage('bottom');
-        }
+      if (scrollKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        scrollPage(scrollKey);
       }
     };
 
