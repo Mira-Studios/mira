@@ -18,6 +18,7 @@ import {
   consumePendingHttpsUpgradeHttpUrl,
   consumeUnsecureSiteBypassOnce,
   isUnsecureSiteAllowed,
+  isHttpsUpgradeFailure,
   toHttpsUrlFromHttp,
 } from '../security/unsecureSitePolicy';
 
@@ -186,9 +187,6 @@ const RAW_FILE_DARK_STYLE_SCRIPT_ID = 'mira-raw-file-dark-mode-style';
 const WEBVIEW_TRACKED_SRC_ATTR = 'data-mira-tracked-src';
 const WEBVIEW_TAB_ID_ATTR = 'data-mira-tab-id';
 const ERR_INTERNET_DISCONNECTED = -106;
-const ERR_CONNECTION_REFUSED = -102;
-const ERR_CONNECTION_FAILED = -104;
-const ERR_SSL_PROTOCOL_ERROR = -107;
 const DETACHED_TRANSFER_ATTACH_TIMEOUT_MS = 1500;
 
 /**
@@ -202,19 +200,6 @@ function normalizeComparableUrl(url: string): string {
   } catch {
     return trimmed;
   }
-}
-
-function isHttpsUpgradeFailure(event: WebviewDidFailLoadEvent): boolean {
-  if (
-    event.errorCode === ERR_CONNECTION_REFUSED
-    || event.errorCode === ERR_CONNECTION_FAILED
-    || event.errorCode === ERR_SSL_PROTOCOL_ERROR
-  ) {
-    return true;
-  }
-
-  const normalizedDescription = event.errorDescription.trim().toUpperCase();
-  return normalizedDescription.includes('ERR_SSL_');
 }
 
 function getTabIdForWebContentsId(webContentsId: number): string | undefined {
@@ -780,6 +765,7 @@ export default function TabView() {
       navigationUrlByTabIdRef.current[tabId] = normalizeComparableUrl(webviewEvent.url);
       webview.setAttribute(WEBVIEW_TRACKED_SRC_ATTR, normalizeComparableUrl(webviewEvent.url));
       clearPendingHttpsUpgradeForTab(tabId);
+      consumePendingHttpsUpgradeHttpUrl(webviewEvent.url);
       clearExternalErrorForTab(tabId);
       void syncNativeHistory(tabId, webview, webviewEvent.url, sameDocument);
       applyRawFileDarkModeStyle(webview, shouldApplyRawFileDarkMode);
