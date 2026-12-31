@@ -426,6 +426,18 @@ function MobileWebTab({
   const { registerWebView, updateTabNavigationState, updateTabProgress, navigate, newTab } = useTabs();
   const { upsertDownload, updateDownload } = useDownloads();
   const webViewRef = useRef<WebView | null>(null);
+
+  useEffect(() => {
+    registerWebView(tab.id, {
+      goBack: () => webViewRef.current?.goBack(),
+      goForward: () => webViewRef.current?.goForward(),
+      reload: () => webViewRef.current?.reload(),
+      stopLoading: () => webViewRef.current?.stopLoading(),
+      injectJavaScript: (script: string) => webViewRef.current?.injectJavaScript(script),
+    });
+    return () => registerWebView(tab.id, null);
+  }, [registerWebView, tab.id]);
+
   const [restarts, setRestarts] = useState(0);
   const lastStoppedAtRef = useRef(0);
 
@@ -444,20 +456,13 @@ function MobileWebTab({
     }
   };
 
-  useEffect(() => {
-    registerWebView(tab.id, {
-      goBack: () => webViewRef.current?.goBack(),
-      goForward: () => webViewRef.current?.goForward(),
-      reload: () => webViewRef.current?.reload(),
-      stopLoading: () => webViewRef.current?.stopLoading(),
-      injectJavaScript: (script: string) => webViewRef.current?.injectJavaScript(script),
-    });
-    return () => registerWebView(tab.id, null);
-  }, [registerWebView, tab.id]);
-
   return (
     <WebView
-      key={`${tab.id}-${tab.reloadToken}-${restarts}`}
+      key={[
+        restarts,
+        tab.id,
+        tab.reloadToken,
+      ].join('-')}
       ref={webViewRef}
       source={{ uri: tab.url }}
       setSupportMultipleWindows
@@ -562,10 +567,10 @@ function MobileWebTab({
             });
           });
       }}
+      onContentProcessDidTerminate={() => handlePageStopped(false)}
       onRenderProcessGone={(event: { nativeEvent: { didCrash: boolean } }) => {
         handlePageStopped(event.nativeEvent.didCrash);
       }}
-      onContentProcessDidTerminate={() => handlePageStopped(false)}
       incognito={!settings.cookiesEnabled}
       domStorageEnabled
       cacheEnabled
