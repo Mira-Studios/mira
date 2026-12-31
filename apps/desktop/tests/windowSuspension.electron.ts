@@ -1,4 +1,5 @@
 // Run with node_modules/electron/dist/electron.exe apps/desktop/tests/windowSuspension.electron.ts
+import './backgroundWindows.electron.ts';
 import {
   app,
   BrowserWindow,

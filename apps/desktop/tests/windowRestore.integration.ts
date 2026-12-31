@@ -34,7 +34,7 @@ await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const url = `http://127.0.0.1:${address.port}/`;
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
   MIRA_PROFILE_TEST_CONTROL: root,
@@ -271,9 +271,17 @@ try {
     await restart();
     assert.equal(saved().windows.length, 1, 'Quit must exclude previously closed windows');
     await until(async () => (await count()) === 1, 'Remaining window opens');
+    // Which window saved last decides the active tab, so select a web page explicitly.
+    const remaining = saved().windows[0].tabs as { id: string; url: string }[];
     await until(
-      async () => await evaluate<boolean>("!!document.querySelector('webview')"),
+      async () => await evaluate<number>("document.querySelectorAll('[data-tab-id]').length") === remaining.length,
       'Remaining tabs restore',
+    );
+    const pageTab = remaining.find((tab) => tab.url.startsWith('http'))!;
+    await evaluate(`document.querySelector('[data-tab-id="${pageTab.id}"]').click(); true`);
+    await until(
+      async () => await evaluate<boolean>(`(() => { try { return [...document.querySelectorAll('webview')].some(view => view.getURL() === ${JSON.stringify(pageTab.url)}); } catch { return false; } })()`),
+      'A restored tab loads its page',
     );
     assert.equal(await count(), 1, 'Only the last open window returns');
   }
