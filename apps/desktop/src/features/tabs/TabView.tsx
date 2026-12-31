@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
-import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useTabs } from './TabsProvider';
 import { selectPageFavicon } from './tabMetadata';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
 import ContextMenu, { type ContextMenuEntry } from '../../components/ContextMenu';
+import { isWebPageUrl, openQrCode, QR_CODE_EVENT } from '../qrCode/qrCode';
 import DevToolsDock from '../../components/DevToolsDock';
 import FileEditor from '../editor/FileEditor';
 import { isEditorUrl } from '../editor/editorLifecycle';
@@ -21,6 +22,8 @@ import {
   isHttpsUpgradeFailure,
   toHttpsUrlFromHttp,
 } from '../security/unsecureSitePolicy';
+
+const QrCodeDialog = lazy(() => import('../qrCode/QrCodeDialog'));
 
 interface WebviewNavigationEvent extends Event {
   url: string;
@@ -495,6 +498,7 @@ export default function TabView() {
     return getThemeById(settings.themeId)?.mode ?? 'dark';
   });
   const [pageMenuState, setPageMenuState] = useState<PageContextMenuState | null>(null);
+  const [qrCode, setQrCode] = useState<{ tabId: string; url: string; activeId: string } | null>(null);
   const [externalErrorByTabId, setExternalErrorByTabId] = useState<
     Record<string, ExternalErrorState>
   >({});
@@ -1365,6 +1369,28 @@ export default function TabView() {
   }, []);
 
   useEffect(() => {
+    const onShowQrCode = (event: Event) => {
+      const tabId = (event as CustomEvent<{ tabId?: unknown }>).detail?.tabId;
+      const tab = typeof tabId === 'string' ? tabs.find((item) => item.id === tabId) : undefined;
+      if (!tab) return;
+      setQrCode({ tabId: tab.id, url: tab.url, activeId });
+    };
+    window.addEventListener(QR_CODE_EVENT, onShowQrCode);
+    return () => window.removeEventListener(QR_CODE_EVENT, onShowQrCode);
+  }, [tabs, activeId]);
+
+  // The dialog belongs to one page: it closes when that tab navigates, goes away or loses focus.
+  useEffect(() => {
+    if (!qrCode) return;
+    const tab = tabs.find((item) => item.id === qrCode.tabId);
+    if (!tab || tab.url !== qrCode.url || activeId !== qrCode.activeId) setQrCode(null);
+  }, [qrCode, tabs, activeId]);
+
+  const closeQrCode = useCallback(() => {
+    setQrCode(null);
+  }, []);
+
+  useEffect(() => {
     if (!pageMenuState) return;
 
     const tabStillExists = tabs.some((tab) => tab.id === pageMenuState.tabId);
@@ -1501,6 +1527,17 @@ export default function TabView() {
 
       if (command === 'print') {
         printPage();
+        return;
+      }
+
+      if (command === 'show-qr-code') {
+        const tabIdFromPayload =
+          typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
+        openQrCode(
+          tabIdFromPayload ||
+            (webContentsId > 0 ? getTabIdForWebContentsId(webContentsId) : undefined) ||
+            activeId,
+        );
         return;
       }
 
@@ -1726,6 +1763,9 @@ export default function TabView() {
         disabled: !sourceUrl,
         shortcut: `${primaryShortcutLabel}+U`,
       }),
+      ...(isWebPageUrl(sourceUrl)
+        ? [item('Show QR Code', () => openQrCode(pageMenuState.tabId))]
+        : []),
       inspectEntry,
     ];
   }, [
@@ -1847,6 +1887,17 @@ export default function TabView() {
         onClose={closePageMenu}
         minWidth={208}
       />
+      {qrCode && (() => {
+        const qrTab = tabs.find((tab) => tab.id === qrCode.tabId);
+        if (!qrTab) return null;
+        return (
+          <div className="tab-interaction-layer">
+            <Suspense fallback={null}>
+              <QrCodeDialog title={qrTab.title} url={qrCode.url} onClose={closeQrCode} />
+            </Suspense>
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { TAB_GROUP_COLORS, type TabGroup } from '../../../electron/tabGroups';
 import { promptDialog } from '../../components/appDialogs';
 import TabFavicon from './TabFavicon';
 import { openQuickNavigateEditor } from '../quickNavigate/quickNavigate';
+import { isWebPageUrl, openQrCode } from '../qrCode/qrCode';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronDown, Plus, Volume2, VolumeX, X } from 'lucide-react';
 import { useTabs } from './TabsProvider';
@@ -586,6 +587,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         const tab = tabs[tabIndex];
         if (tab) openQuickNavigateEditor({ name: tab.title, url: tab.url, favicon: tab.favicon });
       } },
+      ...(isWebPageUrl(tabs[tabIndex]?.url || '') ? [{ type: 'item' as const, label: 'Show QR Code', onSelect: () => openQrCode(tabMenuState.tabId) }] : []),
       { type: 'separator' },
       { type: 'item', label: 'New Tab Group', onSelect: () => { void createTabGroup(tabMenuState.tabId); } },
       ...groups.filter(group => group.id !== tabs[tabIndex]?.group?.id).map(group => ({
@@ -675,6 +677,10 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
       if (command === 'unload-editor') { unloadEditorTab(tabId); return; }
       if (command === 'duplicate') {
         duplicateTab(tabId);
+        return;
+      }
+      if (command === 'show-qr-code') {
+        openQrCode(tabId);
         return;
       }
       if (command === 'close') {
@@ -1498,6 +1504,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                         groupId: tab.group?.id,
                         groups: groups.map(({ id, name }) => ({ id, name })),
                         isVertical,
+                        isWebPage: isWebPageUrl(tab.url),
                         isEditor: isEditorUrl(tab.url),
                       })
                       .catch(() => undefined);
