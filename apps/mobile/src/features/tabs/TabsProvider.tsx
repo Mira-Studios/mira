@@ -19,6 +19,7 @@ import {
 } from '../settings/browserSettings';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
 import type { Tab } from './types';
+import { clearPrivateData, getSavedSession } from './privateTabs';
 
 const SESSION_STORAGE_KEY = 'mira.mobile.session.tabs.v1';
 const INTERNAL_FAVICON_URL = 'mira://favicon';
@@ -35,6 +36,12 @@ type FindInPageOptions = {
   findNext?: boolean;
 };
 
+type NewTabOptions = {
+  activate?: boolean;
+  toIndex?: number;
+  isPrivate?: boolean;
+};
+
 type WebViewHandle = {
   goBack: () => void;
   goForward: () => void;
@@ -47,7 +54,7 @@ type TabsContextType = {
   tabs: Tab[];
   activeId: string;
   activeTab: Tab | null;
-  newTab: (url?: string, options?: { activate?: boolean; toIndex?: number }) => string;
+  newTab: (url?: string, options?: NewTabOptions) => string;
   duplicateTab: (id: string) => void;
   reopenLastClosedTab: () => void;
   canReopenClosedTab: boolean;
@@ -217,13 +224,19 @@ function getFaviconForUrl(url: string): string | undefined {
   }
 }
 
-function createInitialTab(url: string): Tab {
+/** Site icons come from another service, which must not learn about private tabs. */
+function getTabFavicon(url: string, isPrivate?: boolean): string | undefined {
+  return isPrivate && !isInternal(url) ? undefined : getFaviconForUrl(url);
+}
+
+function createInitialTab(url: string, isPrivate = false): Tab {
   const now = Date.now();
   return {
     id: createId('tab'),
+    ...(isPrivate ? { isPrivate } : {}),
     url,
     title: getTabTitleForUrl(url),
-    favicon: getFaviconForUrl(url),
+    favicon: getTabFavicon(url, isPrivate),
     history: [url],
     historyIndex: 0,
     reloadToken: 0,
@@ -320,8 +333,7 @@ function loadSessionSnapshot(): SessionSnapshot {
 
 function persistSessionSnapshot(tabs: Tab[], activeId: string): void {
   setCachedJson(SESSION_STORAGE_KEY, {
-    tabs,
-    activeId,
+    ...getSavedSession(tabs, activeId),
     savedAt: Date.now(),
   } satisfies SessionSnapshot);
 }
@@ -362,10 +374,20 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   const webViewRefs = useRef(new Map<string, WebViewHandle | null>());
   const recentlyClosedTabsRef = useRef<Tab[]>([]);
   const lastFindQueryRef = useRef('');
+  // Never shrinks, because a page can still report its address after its tab closed.
+  const privateTabIdsRef = useRef(new Set<string>());
+  const hadPrivateTabsRef = useRef(false);
 
   useEffect(() => {
     persistSessionSnapshot(tabs, activeId);
   }, [activeId, tabs]);
+
+  useEffect(() => {
+    const privateTabs = tabs.filter((tab) => tab.isPrivate);
+    privateTabs.forEach((tab) => privateTabIdsRef.current.add(tab.id));
+    if (hadPrivateTabsRef.current && !privateTabs.length) clearPrivateData();
+    hadPrivateTabsRef.current = privateTabs.length > 0;
+  }, [tabs]);
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
 
@@ -381,11 +403,13 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const newTab = useCallback(
-    (url?: string, options?: { activate?: boolean; toIndex?: number }) => {
+    (url?: string, options?: NewTabOptions) => {
       const settings = getBrowserSettings();
       const requestedUrl = url?.trim() ? url : settings.newTabPage;
+
       const resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
-      const tab = createInitialTab(resolvedUrl);
+
+      const tab = createInitialTab(resolvedUrl, options?.isPrivate);
 
       setTabs((previous) => {
         const nextTabs =
@@ -430,7 +454,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
                 favicon:
                   metadata.favicon === null
                     ? undefined
-                    : metadata.favicon?.trim() || tab.favicon || getFaviconForUrl(tab.url),
+                    : metadata.favicon?.trim() || tab.favicon || getTabFavicon(tab.url, tab.isPrivate),
               }
             : tab,
         ),
@@ -475,7 +499,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
             ...tab,
             url: normalizedUrl || tab.url,
             title: nextTitle,
-            favicon: normalizedUrl ? getFaviconForUrl(normalizedUrl) : tab.favicon,
+            favicon: normalizedUrl ? getTabFavicon(normalizedUrl, tab.isPrivate) : tab.favicon,
             history,
             historyIndex,
             canGoBack: state.canGoBack || historyIndex > 0,
@@ -486,7 +510,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
         }),
       );
 
-      if (!isInternal(normalizedUrl)) {
+      if (!isInternal(normalizedUrl) && !privateTabIdsRef.current.has(id)) {
         addHistoryEntry(normalizedUrl, state.title?.trim() || normalizedUrl).catch(() => undefined);
         if (state.title?.trim() && state.title.trim() !== normalizedUrl) {
           updateHistoryEntryTitle(normalizedUrl, state.title.trim()).catch(() => undefined);
@@ -542,7 +566,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
             ...tab,
             url: nextUrl,
             title: getTabTitleForUrl(nextUrl),
-            favicon: getFaviconForUrl(nextUrl),
+            favicon: getTabFavicon(nextUrl, tab.isPrivate),
             history,
             historyIndex: history.length - 1,
             reloadToken: tab.reloadToken + 1,
@@ -571,7 +595,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
       setTabs((previous) => {
         const target = previous.find((tab) => tab.id === id);
         const remaining = previous.filter((tab) => tab.id !== id);
-        if (target) {
+        if (target && !target.isPrivate) {
           recentlyClosedTabsRef.current = [target, ...recentlyClosedTabsRef.current].slice(
             0,
             MAX_RECENTLY_CLOSED_TABS,
@@ -608,7 +632,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
         const keep = previous.find((tab) => tab.id === id);
         if (!keep) return previous;
 
-        const closed = previous.filter((tab) => tab.id !== id);
+        const closed = previous.filter((tab) => tab.id !== id && !tab.isPrivate);
         recentlyClosedTabsRef.current = [...closed, ...recentlyClosedTabsRef.current].slice(
           0,
           MAX_RECENTLY_CLOSED_TABS,
@@ -625,7 +649,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
       setTabs((previous) => {
         const index = previous.findIndex((tab) => tab.id === id);
         if (index === -1) return previous;
-        const closed = previous.slice(index + 1);
+        const closed = previous.slice(index + 1).filter((tab) => !tab.isPrivate);
         recentlyClosedTabsRef.current = [...closed, ...recentlyClosedTabsRef.current].slice(
           0,
           MAX_RECENTLY_CLOSED_TABS,
@@ -662,7 +686,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       const source = tabs.find((tab) => tab.id === id);
       if (!source) return;
-      const duplicated = createInitialTab(source.url);
+      const duplicated = createInitialTab(source.url, source.isPrivate);
       duplicated.title = source.title;
       duplicated.favicon = source.favicon;
       duplicated.history = [...source.history];
@@ -719,7 +743,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
   }, [activeTab, addBookmark, bookmarks, deleteBookmark]);
 
   const bookmarkAllTabs = useCallback(() => {
-    const bookmarkableTabs = tabs.filter((tab) => !isInternal(tab.url) && !tab.url.startsWith('mira://errors/'));
+    const bookmarkableTabs = tabs.filter((tab) => !tab.isPrivate && !isInternal(tab.url) && !tab.url.startsWith('mira://errors/'));
     bookmarkableTabs.forEach((tab) => {
       const exists = bookmarks.some(
         (bookmark) => bookmark.type === 'bookmark' && bookmark.url === tab.url,
@@ -752,7 +776,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
               url: nextUrl,
               historyIndex: tab.historyIndex - 1,
               title: getTabTitleForUrl(nextUrl),
-              favicon: getFaviconForUrl(nextUrl),
+              favicon: getTabFavicon(nextUrl, tab.isPrivate),
               reloadToken: tab.reloadToken + 1,
               canGoBack: tab.historyIndex - 1 > 0,
               canGoForward: true,
@@ -780,7 +804,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
               url: nextUrl,
               historyIndex: tab.historyIndex + 1,
               title: getTabTitleForUrl(nextUrl),
-              favicon: getFaviconForUrl(nextUrl),
+              favicon: getTabFavicon(nextUrl, tab.isPrivate),
               reloadToken: tab.reloadToken + 1,
               canGoBack: true,
               canGoForward: tab.historyIndex + 1 < tab.history.length - 1,

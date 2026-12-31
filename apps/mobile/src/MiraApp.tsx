@@ -4,6 +4,7 @@ import {
   Animated,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -29,6 +30,7 @@ import {
   type BrowserSettings,
 } from './features/settings/browserSettings';
 import TabsProvider, { useTabs } from './features/tabs/TabsProvider';
+import { arePrivateTabsSupported } from './features/tabs/privateTabs';
 import type { Tab } from './features/tabs/types';
 import { getLayoutById } from './features/layouts/layoutLoader';
 import { getThemeById } from './features/themes/themeLoader';
@@ -36,6 +38,7 @@ import InternalPageRouter from './internal/InternalPageRouter';
 import {
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   Plus,
   RefreshCw,
   X,
@@ -425,6 +428,7 @@ function MobileWebTab({
   const { registerWebView, updateTabNavigationState, updateTabProgress, navigate, newTab } = useTabs();
   const { upsertDownload, updateDownload } = useDownloads();
   const webViewRef = useRef<WebView | null>(null);
+  const incognito = tab.isPrivate === true || !settings.cookiesEnabled;
 
   useEffect(() => {
     registerWebView(tab.id, {
@@ -439,7 +443,12 @@ function MobileWebTab({
 
   return (
     <WebView
-      key={`${tab.id}-${tab.reloadToken}`}
+      // Private cookies on iOS end with the view, so typing an address must not replace it.
+      key={[
+        tab.id,
+        tab.isPrivate ? '' : tab.reloadToken,
+        incognito,
+      ].join('-')}
       ref={webViewRef}
       source={{ uri: tab.url }}
       setSupportMultipleWindows
@@ -515,9 +524,14 @@ function MobileWebTab({
         return true;
       }}
       onOpenWindow={(event) => {
-        newTab(event.nativeEvent.targetUrl || 'about:blank');
+        newTab(event.nativeEvent.targetUrl || 'about:blank', { isPrivate: tab.isPrivate });
       }}
       onFileDownload={(event: { nativeEvent: FileDownload }) => {
+        if (tab.isPrivate) {
+          // Do not list what was downloaded privately.
+          Linking.openURL(event.nativeEvent.downloadUrl).catch(() => undefined);
+          return;
+        }
         const id = createId('download');
         upsertDownload({
           id,
@@ -552,7 +566,7 @@ function MobileWebTab({
           });
         }
       }}
-      incognito={!settings.cookiesEnabled}
+      incognito={incognito}
       domStorageEnabled
       cacheEnabled
       javaScriptEnabled
@@ -617,6 +631,25 @@ function BrowserChrome({
     searchInPage,
     setActive,
   } = useTabs();
+  const [privateTabsSupported, setPrivateTabsSupported] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    arePrivateTabsSupported().then((supported) => {
+      if (isMounted) setPrivateTabsSupported(supported);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Only the visible tab is kept loaded. On iOS a private tab would lose its sign-ins that way.
+  const loadedTabs = tabs.filter(
+    (tab) =>
+      !tab.url.startsWith('mira://') &&
+      (tab.id === activeTab?.id || (tab.isPrivate && Platform.OS === 'ios')),
+  );
+
   const [addressValue, setAddressValue] = useState(activeTab?.url ?? settings.newTabPage);
   const [tabSheetOpen, setTabSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -659,6 +692,11 @@ function BrowserChrome({
       {!activeTab?.url?.startsWith('mira://NewTab') && (
         <View style={{ padding: theme.metrics.spacing, gap: theme.metrics.spacing }}>
           <View style={styles.row}>
+            {activeTab?.isPrivate && (
+              <View accessible accessibilityLabel="Private tab" style={{ justifyContent: 'center' }}>
+                <EyeOff size={20} color={theme.colors.textMuted} strokeWidth={1.8} />
+              </View>
+            )}
             <TextInput
               value={addressValue}
               onChangeText={setAddressValue}
@@ -673,18 +711,19 @@ function BrowserChrome({
         </View>
       )}
       <View style={{ flex: 1 }}>
-        {activeTab ? (
-          activeTab.url.startsWith('mira://') ? (
-            <InternalPageRouter
-              url={activeTab.url}
-              mobileTheme={theme}
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          ) : (
-            <MobileWebTab tab={activeTab} settings={settings} theme={theme} />
-          )
-        ) : null}
+        {activeTab?.url.startsWith('mira://') && (
+          <InternalPageRouter
+            url={activeTab.url}
+            mobileTheme={theme}
+            settings={settings}
+            updateSettings={updateSettings}
+          />
+        )}
+        {loadedTabs.map((tab) => (
+          <View key={tab.id} style={tab.id === activeTab?.id ? { flex: 1 } : { display: 'none' }}>
+            <MobileWebTab tab={tab} settings={settings} theme={theme} />
+          </View>
+        ))}
         {tabSheetOpen && (
           <View
             style={{
@@ -703,6 +742,17 @@ function BrowserChrome({
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: theme.colors.textMuted, fontSize: 15, fontWeight: '500' }}>{tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'}</Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
+                {privateTabsSupported && (
+                  <IconButton
+                    theme={theme}
+                    icon={EyeOff}
+                    label="New private tab"
+                    onPress={() => {
+                      newTab(undefined, { isPrivate: true });
+                      setTabSheetOpen(false);
+                    }}
+                  />
+                )}
                 <IconButton theme={theme} icon={Plus} onPress={() => newTab()} />
                 {canReopenClosedTab && <IconButton theme={theme} icon={RefreshCw} onPress={reopenLastClosedTab} />}
               </View>
@@ -727,7 +777,11 @@ function BrowserChrome({
                       onPress={() => { setActive(tab.id); setTabSheetOpen(false); }}
                     >
                       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: theme.colors.inputBackground }}>
-                        <Text style={{ fontSize: 32, fontWeight: '300', color: theme.colors.textMuted }}>{letter}</Text>
+                        {tab.isPrivate ? (
+                          <EyeOff size={32} color={theme.colors.textMuted} strokeWidth={1.2} />
+                        ) : (
+                          <Text style={{ fontSize: 32, fontWeight: '300', color: theme.colors.textMuted }}>{letter}</Text>
+                        )}
                         <Text style={{ fontSize: 10, color: theme.colors.textDim, marginTop: 4, paddingHorizontal: 4 }} numberOfLines={1}>{domain}</Text>
                       </View>
                       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', padding: 6 }}>
@@ -763,6 +817,16 @@ function BrowserChrome({
       </View>
 
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} theme={theme}>
+        {privateTabsSupported && (
+          <MenuButton
+            theme={theme}
+            label="New Private Tab"
+            onPress={() => {
+              newTab(undefined, { isPrivate: true });
+              setMenuOpen(false);
+            }}
+          />
+        )}
         {!!activeTab && (
           <>
             <View style={{ flexDirection: 'column', gap: 2 }}>

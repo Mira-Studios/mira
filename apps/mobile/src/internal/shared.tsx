@@ -243,9 +243,11 @@ export function IconButton({
   primary = false,
   danger = false,
   size = 20,
+  label,
 }: {
   theme: MobileTheme;
   icon: LucideIcon;
+  label?: string;
   onPress: () => void;
   primary?: boolean;
   danger?: boolean;
@@ -255,6 +257,8 @@ export function IconButton({
   const iconColor = danger ? theme.colors.danger : primary ? theme.colors.accent : theme.colors.textMuted;
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={[styles.iconButton, primary && styles.iconButtonPrimary, danger && styles.iconButtonDanger]}
       onPress={onPress}
     >

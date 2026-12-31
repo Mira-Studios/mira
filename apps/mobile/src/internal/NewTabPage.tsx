@@ -15,7 +15,7 @@ export default function NewTabPage({
   theme: MobileTheme;
   settings: BrowserSettings;
 }) {
-  const { navigate } = useTabs();
+  const { activeTab, navigate } = useTabs();
   const [query, setQuery] = useState('');
   const [showBranding, setShowBranding] = useState(true);
   const [showIntro, setShowIntro] = useState(false);
@@ -112,6 +112,12 @@ export default function NewTabPage({
           </>
         )}
       </View>
+      {activeTab?.isPrivate && (
+        <Text style={{ marginBottom: 16, maxWidth: 400, textAlign: 'center', color: theme.colors.textMuted }}>
+          This tab is private. Mira does not save its history, and its cookies are deleted when you close
+          all private tabs.
+        </Text>
+      )}
       <TextInput
         value={query}
         onChangeText={setQuery}
