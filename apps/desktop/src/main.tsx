@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { DarkPagesSync } from './features/darkPages/DarkPages';
 import './styles.css';
 import { getBrowserSettings } from './features/settings/browserSettings';
 import { applyTheme } from './features/themes/applyTheme';
@@ -15,6 +16,7 @@ applyLayout(getLayoutById(initialSettings.layoutId));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <DarkPagesSync />
     <App />
   </StrictMode>,
 );
