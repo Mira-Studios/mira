@@ -2215,7 +2215,6 @@ function setupDownloadSession(ses: Electron.Session) {
     item.once('done', (_event, state) => {
       // Clean up the map
       downloadMap.delete(downloadId);
-      downloadWindowById.delete(downloadId);
 
       if (state === 'completed') {
         sendDownloadEvent(downloadId, 'download-done', {
@@ -2228,6 +2227,8 @@ function setupDownloadSession(ses: Electron.Session) {
           error: state,
         });
       }
+      // The event above still needs the owning window.
+      downloadWindowById.delete(downloadId);
     });
 
     // Make the save dialog appear (optional)
@@ -2241,13 +2242,10 @@ function setupDownloadHandlers() {
   // Renderer wants to cancel a download
   ipcMain.handle('download-cancel', async (_, id: string) => {
     const item = downloadMap.get(id);
-    if (item && item.getState() === 'progressing') {
-      item.cancel();
-      downloadMap.delete(id);
-      downloadWindowById.delete(id);
-      return true;
-    }
-    return false;
+    if (!item) return false;
+    // Interrupted downloads can be canceled too. The done event cleans up the maps.
+    item.cancel();
+    return true;
   });
 
   // Open file/folder from renderer
