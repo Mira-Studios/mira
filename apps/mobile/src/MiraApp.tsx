@@ -4,6 +4,7 @@ import {
   Animated,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -583,6 +584,11 @@ function MobileWebTab({
   );
 }
 
+function sharePage({ url, title }: Tab) {
+  // Android ignores `url` and only shares the message.
+  Share.share(Platform.OS === 'ios' ? { url, title } : { message: url, title }).catch(() => undefined);
+}
+
 function BrowserChrome({
   settings,
   updateSettings,
@@ -769,7 +775,7 @@ function BrowserChrome({
               <MenuButton theme={theme} label="Refresh" onPress={() => { reload(); setMenuOpen(false); }} />
               <MenuButton theme={theme} label="Duplicate Tab" onPress={() => { duplicateTab(activeTab.id); setMenuOpen(false); }} />
               <MenuButton theme={theme} label="Bookmark Page" onPress={() => { bookmarkCurrentPage(); setMenuOpen(false); }} />
-              <MenuButton theme={theme} label="Share" onPress={() => { if (activeTab?.url) Share.share({ url: activeTab.url, title: activeTab.title }); setMenuOpen(false); }} />
+              <MenuButton theme={theme} label="Share" onPress={() => { sharePage(activeTab); setMenuOpen(false); }} />
               <MenuButton theme={theme} label="Close Tab" danger onPress={() => { closeTab(activeTab.id); setMenuOpen(false); }} />
             </View>
             <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: 8 }} />
