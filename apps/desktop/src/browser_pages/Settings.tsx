@@ -19,7 +19,6 @@ import { clearHistoryEntries } from '../features/history/clientHistory';
 import { HISTORY_RETENTION_OPTIONS, normalizeHistoryRetentionDays } from '../../electron/historyPolicy';
 import {
   DEFAULT_BROWSER_SETTINGS,
-  BROWSER_SETTINGS_CHANGED_EVENT,
   SEARCH_ENGINE_OPTIONS,
   getBrowserSettings,
   getSearchEngineShortcuts,
@@ -34,6 +33,7 @@ import {
   type TabStripPosition,
 } from '../features/settings/browserSettings';
 import { applyTheme } from '../features/themes/applyTheme';
+import { useSharedSettings } from '../features/settings/useSharedSettings';
 import {
   deleteCustomTheme,
   getAllThemes,
@@ -336,15 +336,43 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
   const [historyRetentionDays, setHistoryRetentionDays] = useState(() => initialSettings.historyRetentionDays);
   const [isSavingHistoryRetention, setIsSavingHistoryRetention] = useState(false);
   const [historyRetentionError, setHistoryRetentionError] = useState('');
-  useEffect(() => {
-    const sync = () => setHistoryRetentionDays(getBrowserSettings().historyRetentionDays);
-    window.addEventListener('storage', sync);
-    window.addEventListener(BROWSER_SETTINGS_CHANGED_EVENT, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(BROWSER_SETTINGS_CHANGED_EVENT, sync);
-    };
-  }, []);
+  const saveChangedSettings = useSharedSettings(initialSettings, {
+    historyRetentionDays: setHistoryRetentionDays,
+    newTabPage: setNewTabPage,
+    searchEngine: setSearchEngine,
+    searchEngineShortcutsEnabled: setSearchEngineShortcutsEnabled,
+    searchEngineShortcutPrefix: setSearchEngineShortcutPrefix,
+    searchEngineShortcutChars: setSearchEngineShortcutChars,
+    themeId: setThemeId,
+    rawFileDarkModeEnabled: setRawFileDarkModeEnabled,
+    animationsEnabled: setAnimationsEnabled,
+    nativeTextFieldContextMenu: setNativeTextFieldContextMenu,
+    layoutId: setLayoutId,
+    tabSleepValue: setTabSleepValue,
+    tabSleepUnit: setTabSleepUnit,
+    tabSleepMode: setTabSleepMode,
+    suspendMinimizedWindows: setSuspendMinimizedWindows,
+    minimizedWindowSleepValue: setMinimizedWindowSleepValue,
+    minimizedWindowSleepUnit: setMinimizedWindowSleepUnit,
+    devToolsOpenMode: setDevToolsOpenMode,
+    adBlockEnabled: setAdBlockEnabled,
+    youtubeAdBlockBetaEnabled: setYoutubeAdBlockBetaEnabled,
+    trackerBlockEnabled: setTrackerBlockEnabled,
+    openExternalLinksInNewWindow: setOpenExternalLinksInNewWindow,
+    showNewTabBranding: setShowNewTabBranding,
+    disableNewTabIntro: setDisableNewTabIntro,
+    includePrereleaseUpdates: setIncludePrereleaseUpdates,
+    autoUpdateOnLaunch: setAutoUpdateMode,
+    runOnStartup: setRunOnStartup,
+    startupRestoreBehavior: setStartupRestoreBehavior,
+    showPerfOverlay: setShowPerfOverlay,
+    tabStripPosition: setTabStripPosition,
+    addressBarPosition: setAddressBarPosition,
+    showBookmarkButton: setShowBookmarkButton,
+    showProfileMenu: setShowProfileMenu,
+    showBookmarksBar: setShowBookmarksBar,
+    cookieMode: setCookieMode,
+  });
   const changeHistoryRetention = async (value: string) => {
     const next = normalizeHistoryRetentionDays(value === 'forever' ? value : Number(value));
     setIsSavingHistoryRetention(true);
@@ -661,7 +689,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
 
     setSaveStatus('saving');
     const timer = setTimeout(() => {
-      saveBrowserSettings({
+      saveChangedSettings({
         newTabPage,
         searchEngine,
         searchEngineShortcutsEnabled,
@@ -745,6 +773,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     showProfileMenu,
     showBookmarksBar,
     cookieMode,
+    saveChangedSettings,
   ]);
 
   useEffect(() => {
