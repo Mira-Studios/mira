@@ -12,6 +12,7 @@ import { BlockRules, parseBlockRule } from './blockRules.ts';
 import { AdBlockLists } from './adBlockLists.ts';
 import { setupBrowserImport } from './browserImport.ts';
 import { setupOpenTabHandlers } from './openTabHandlers.ts';
+import { CookieBlocker, normalizeCookieMode, readCookieMode, withoutHeader, type CookieMode } from './cookiePolicy.ts';
 import { normalizeTabGroup, orderGroupedTabs, TAB_GROUP_COLORS, type TabGroup } from './tabGroups.ts';
 import { addClosedTab, addClosedWindow, pruneRecentlyClosed, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed.ts';
 import {
@@ -243,6 +244,7 @@ interface DetachedWindowDragSession {
 }
 
 interface PersistedAppState {
+  cookieMode?: CookieMode;
   onboardingCompleted?: boolean;
   youtubeAdBetaEnabled?: boolean;
   adBlockEnabled?: boolean;
@@ -386,6 +388,13 @@ let youtubeAdBetaEnabled = false;
 let trackerBlockEnabled = false;
 let quitOnLastWindowClose = false;
 let openExternalLinksInNewWindow = true;
+const cookieBlocker = new CookieBlocker();
+let cookieMode = readCookieMode(getAppStateFilePath());
+cookieBlocker.setBlocking(cookieMode === 'block-all');
+// Chromium's own block also covers scripts and embedded pages, but can only be set before it starts.
+const otherSiteCookiesBlocked = cookieMode === 'block-other-sites';
+if (otherSiteCookiesBlocked) app.commandLine.appendSwitch('enable-features',
+  [app.commandLine.getSwitchValue('enable-features'), 'ForceThirdPartyCookieBlockingEnabled'].filter(Boolean).join(','));
 let hasAttemptedLaunchAutoUpdate = false;
 let hasAttemptedCloseAutoUpdate = false;
 let persistedSitePermissions: Record<string, Partial<Record<SitePermissionId, SitePermissionSetting>>> = {};
@@ -1428,6 +1437,7 @@ function normalizeAppState(value: unknown): PersistedAppState {
   if (typeof value !== 'object' || value === null) return {};
   const candidate = value as PersistedAppState;
   return {
+    cookieMode: normalizeCookieMode(candidate.cookieMode),
     onboardingCompleted: candidate.onboardingCompleted === true,
     youtubeAdBetaEnabled: candidate.youtubeAdBetaEnabled === true,
     adBlockEnabled: candidate.adBlockEnabled === true,
@@ -1453,6 +1463,7 @@ async function loadPersistedAppState(): Promise<void> {
 
 async function persistAppState(): Promise<void> {
   const payload: PersistedAppState = {
+    cookieMode,
     onboardingCompleted,
     youtubeAdBetaEnabled,
     adBlockEnabled,
@@ -2273,12 +2284,13 @@ function setupVersionExposure() {
 
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
     const url = details.url || '';
+    const headers = cookieMode === 'block-all'
+      ? withoutHeader(details.requestHeaders, 'cookie') : { ...details.requestHeaders };
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      callback({ requestHeaders: details.requestHeaders });
+      callback({ requestHeaders: headers });
       return;
     }
 
-    const headers = { ...details.requestHeaders };
     headers['X-Mira-Version'] = miraVersion;
     headers['Sec-CH-UA'] = getSecChUaHeader(miraVersion);
     headers['Sec-CH-UA-Full-Version-List'] = getSecChUaFullVersionListHeader(miraVersion);
@@ -3829,6 +3841,17 @@ function setupBlockingSettingsHandlers() {
     }
     return trackerBlockEnabled;
   });
+
+  ipcMain.handle('settings-set-cookie-mode', async (_event, mode: unknown) => {
+    const next = normalizeCookieMode(mode);
+    if (cookieMode !== next) {
+      cookieMode = next;
+      cookieBlocker.setBlocking(cookieMode === 'block-all');
+      await persistAppState().catch(() => undefined);
+    }
+    return cookieMode;
+  });
+  ipcMain.handle('settings-other-site-cookies-blocked', () => otherSiteCookiesBlocked);
 
   ipcMain.handle('settings-set-quit-on-last-window-close', async (_, enabled: unknown) => {
     quitOnLastWindowClose = isMacOS && enabled === true;
@@ -5441,6 +5464,7 @@ function createWindow(
     privatePartitions.add(privatePartition);
     const privateSession = session.fromPartition(privatePartition, { cache: false });
     pictureInPicture?.registerSession(privateSession);
+    cookieBlocker.add(privateSession, true);
     privateSession.setUserAgent(session.defaultSession.getUserAgent());
     setupSessionPermissions(privateSession);
     setupAdBlocker(privateSession);
@@ -5669,6 +5693,7 @@ function createWindow(
     privatePartitionsByWindow.delete(win.id);
     if (privatePartition && ![...privatePartitionsByWindow.values()].includes(privatePartition)) {
       const privateSession = session.fromPartition(privatePartition);
+      cookieBlocker.remove(privateSession);
       // A popup must not keep a closed private session alive.
       for (const contents of electronWebContents.getAllWebContents()) {
         if (!contents.isDestroyed() && contents.session === privateSession) contents.close();
@@ -6014,6 +6039,7 @@ app.whenReady().then(async () => {
   }, 60_000);
   historyExpiryTimer.unref();
   await loadBundledTrackerBlockHosts().catch(() => undefined);
+  cookieBlocker.add(session.defaultSession);
   await loadPersistedAppState().catch(() => undefined);
   await adBlockLists.setEnabled(adBlockEnabled);
   await loadPersistedSitePermissions().catch(() => undefined);
