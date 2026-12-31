@@ -10,6 +10,7 @@ export const WORKSPACE_SETTING_KEYS = [
   'animationsEnabled',
   'rawFileDarkModeEnabled',
   'nativeTextFieldContextMenu',
+  'mutedSites',
   'devToolsOpenMode',
   'backgroundImage',
   'useThemeBackgroundImage',

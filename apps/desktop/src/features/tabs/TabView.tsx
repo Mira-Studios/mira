@@ -1134,6 +1134,7 @@ export default function TabView() {
 
     const didNavigateHandler = (event: Event) => {
       handleDidNavigate(tabId, webview, event);
+      restoreTabAudio(tabId, (event as Event & { url?: string }).url);
     };
     const willNavigateHandler = (event: Event) => {
       handleWillNavigate(tabId, event);
@@ -1142,6 +1143,7 @@ export default function TabView() {
       const webviewEvent = event as WebviewInPageNavigationEvent;
       if (webviewEvent.isMainFrame === false) return;
       handleDidNavigate(tabId, webview, event, true);
+      restoreTabAudio(tabId, (event as Event & { url?: string }).url);
     };
     const didStartLoadingHandler = () => {
       handleDidStartLoading(tabId);

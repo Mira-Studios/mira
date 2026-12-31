@@ -3,6 +3,7 @@ import { electron } from '../../electronBridge';
 import { WORKSPACE_SETTING_KEYS, workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
+import { normalizeMutedSites } from '../../../electron/mutedSitesPolicy';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryRetentionDays, pruneHistoryEntries } from '../../../electron/historyPolicy';
 import type { HistoryRetentionDays } from '../../../electron/historyPolicy';
@@ -79,6 +80,7 @@ export type BrowserSettings = {
   animationsEnabled: boolean;
   nativeTextFieldContextMenu: boolean;
   layoutId: string;
+  mutedSites: string[];
   tabSleepValue: number;
   tabSleepUnit: TabSleepUnit;
   tabSleepMode: TabSleepMode;
@@ -136,6 +138,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   animationsEnabled: false,
   nativeTextFieldContextMenu: true,
   layoutId: DEFAULT_LAYOUT_ID,
+  mutedSites: [],
   tabSleepValue: 3,
   tabSleepUnit: 'minutes',
   tabSleepMode: 'freeze',
@@ -520,6 +523,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
       candidate.nativeTextFieldContextMenu,
     ),
     layoutId: normalizeLayoutId(candidate.layoutId),
+    mutedSites: normalizeMutedSites(candidate.mutedSites),
     tabSleepValue: normalizeTabSleepValue(candidate.tabSleepValue),
     tabSleepUnit: normalizeTabSleepUnit(candidate.tabSleepUnit),
     tabSleepMode: normalizeTabSleepMode(candidate.tabSleepMode),

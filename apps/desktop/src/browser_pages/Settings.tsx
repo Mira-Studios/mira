@@ -50,6 +50,7 @@ import {
   type LayoutEntry,
 } from '../features/layouts/layoutLoader';
 import { electron } from '../electronBridge';
+import { MutedSitesSetting } from '../features/mutedSites/MutedSites';
 
 type UpdateCheckPayload = {
   mode: 'portable' | 'installer';
@@ -2015,6 +2016,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     }}
                   />
                 </div>
+                {!electron?.isPrivate && <MutedSitesSetting />}
               </SettingsGroup>
 
               {!!importMessage && (

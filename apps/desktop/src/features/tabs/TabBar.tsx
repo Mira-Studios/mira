@@ -1,6 +1,7 @@
 import TabGroupOutlines from './TabGroupOutlines';
 import TabConnection from './TabConnection';
 import { TAB_GROUP_COLORS, type TabGroup } from '../../../electron/tabGroups';
+import { isMutedSite, siteOf } from '../../../electron/mutedSitesPolicy';
 import { promptDialog } from '../../components/appDialogs';
 import TabFavicon from './TabFavicon';
 import { openQuickNavigateEditor } from '../quickNavigate/quickNavigate';
@@ -94,6 +95,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     tabs,
     tabAudioState,
     toggleTabMuted,
+    mutedSites,
+    toggleSiteMuted,
     activeId,
     setActive,
     closeTab,
@@ -582,6 +585,11 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         label: tabs[tabIndex]?.isPinned ? 'Unpin Tab' : 'Pin Tab',
         onSelect: () => toggleTabPinned(tabMenuState.tabId),
       },
+      ...(siteOf(tabs[tabIndex]?.url) ? [{
+        type: 'item' as const,
+        label: isMutedSite(tabs[tabIndex]?.url, mutedSites) ? 'Unmute Site' : 'Mute Site',
+        onSelect: () => toggleSiteMuted(tabMenuState.tabId),
+      }] : []),
       { type: 'item', label: 'Add to Quick Navigate', onSelect: () => {
         const tab = tabs[tabIndex];
         if (tab) openQuickNavigateEditor({ name: tab.title, url: tab.url, favicon: tab.favicon });
@@ -621,6 +629,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     unloadEditorTab,
     duplicateTab,
     toggleTabPinned,
+    mutedSites,
+    toggleSiteMuted,
     createTabGroup,
     moveTabToGroup,
     groups,
@@ -663,6 +673,10 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         toggleTabPinned(tabId);
         return;
       }
+      if (command === 'toggle-site-mute') {
+        toggleSiteMuted(tabId);
+        return;
+      }
       if (command === 'quick-navigate') {
         const tab = tabs.find(item => item.id === tabId);
         if (tab) openQuickNavigateEditor({ name: tab.title, url: tab.url, favicon: tab.favicon });
@@ -692,7 +706,21 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
 
     ipc.on('tab-native-context-command', onNativeContextCommand);
     return () => ipc.off('tab-native-context-command', onNativeContextCommand);
-  }, [newTabToRight, reloadTab, unloadEditorTab, duplicateTab, toggleTabPinned, createTabGroup, moveTabToGroup, closeTab, closeOtherTabs, closeTabsToRight, orientation, tabs]);
+  }, [
+    newTabToRight,
+    reloadTab,
+    unloadEditorTab,
+    duplicateTab,
+    toggleTabPinned,
+    toggleSiteMuted,
+    createTabGroup,
+    moveTabToGroup,
+    closeTab,
+    closeOtherTabs,
+    closeTabsToRight,
+    orientation,
+    tabs,
+  ]);
 
   useEffect(() => {
     if (!draggingTabId) return;
@@ -1495,6 +1523,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                         hasTabsToRight,
                         hasOtherTabs,
                         isPinned: tab.isPinned === true,
+                        canMuteSite: siteOf(tab.url) !== null,
+                        isSiteMuted: isMutedSite(tab.url, mutedSites),
                         groupId: tab.group?.id,
                         groups: groups.map(({ id, name }) => ({ id, name })),
                         isVertical,

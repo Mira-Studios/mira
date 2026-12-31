@@ -56,6 +56,7 @@ import {
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { setupFileEditors } from './fileEditors.ts';
+import { setupMutedSites } from './mutedSites.ts';
 import { setupBackgroundImages } from './backgroundImages.ts';
 import { setupGitRepositories } from './gitRepositories.ts';
 import { configureProfiles, setupProfiles } from './profiles.ts';
@@ -4238,6 +4239,8 @@ function setupWindowControlsHandlers() {
       hasTabsToRight?: unknown;
       hasOtherTabs?: unknown;
       isPinned?: unknown;
+      canMuteSite?: unknown;
+      isSiteMuted?: unknown;
       groupId?: unknown;
       groups?: unknown;
       isVertical?: unknown;
@@ -4289,6 +4292,10 @@ function setupWindowControlsHandlers() {
         label: isPinned ? 'Unpin Tab' : 'Pin Tab',
         click: () => sendCommand('toggle-pin'),
       },
+      ...(candidate.canMuteSite === true ? [{
+        label: candidate.isSiteMuted === true ? 'Unmute Site' : 'Mute Site',
+        click: () => sendCommand('toggle-site-mute'),
+      }] : []),
       { label: 'Add to Quick Navigate', click: () => sendCommand('quick-navigate') },
       {
         label: 'Add Tab to Group',
@@ -6081,6 +6088,7 @@ app.whenReady().then(async () => {
   setupWebviewTabOpenHandler();
   setupAdBlocker();
   setupBlockingSettingsHandlers();
+  setupMutedSites();
   setupMainFrameHttpErrorReporter();
   setupWindowControlsHandlers();
   setupMailtoHandlers();
