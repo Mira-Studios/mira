@@ -36,7 +36,7 @@ test('retention defaults safely, covers exact cutoff, and supports off and forev
 test('migrates existing history with the unchanged seven-day default', async t => {
   const { directory, store } = await fixture(t, [entry(0), entry(6), entry(8)]);
   assert.deepEqual((await store.list()).map(item => item.id), ['0', '6']);
-  assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'history.json'), 'utf8')).map(item => item.id), ['0', '6']);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'history.json'), 'utf8')).map((item: { id: string }) => item.id), ['0', '6']);
 });
 
 test('turning off clears disk and rejects concurrent visits and title updates across restart', async t => {

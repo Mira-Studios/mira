@@ -1,6 +1,6 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
-import { workspaceSettings } from '../../../electron/workspacePolicy';
+import { WORKSPACE_SETTING_KEYS, workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeHiddenElements } from '../../../electron/hiddenElementsPolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
@@ -63,6 +63,8 @@ export const DEFAULT_SEARCH_ENGINE_SHORTCUT_CHARS: SearchEngineShortcutChars = {
   ecosia: 'e',
 };
 
+export type CookieMode = 'all' | 'block-other-sites' | 'block-all';
+
 export type BrowserSettings = {
   historyRetentionDays: HistoryRetentionDays;
   newTabPage: string;
@@ -118,7 +120,7 @@ export type BrowserSettings = {
   sidebarSections: SidebarSection[];
   sidebarSectionOrder: SidebarSection[];
   sidebarShowTooltips: boolean;
-  cookiesEnabled: boolean;
+  cookieMode: CookieMode;
 };
 
 export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
@@ -176,7 +178,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   sidebarSections: [...SIDEBAR_SECTIONS],
   sidebarSectionOrder: [...SIDEBAR_SECTIONS],
   sidebarShowTooltips: true,
-  cookiesEnabled: true,
+  cookieMode: 'all',
 };
 
 export const BROWSER_SETTINGS_STORAGE_KEY = 'mira.settings.browser.v1';
@@ -273,6 +275,10 @@ function normalizeAdBlockEnabled(value: unknown): boolean {
   }
 
   return value;
+}
+
+function normalizeCookieMode(value: unknown): CookieMode {
+  return value === 'block-other-sites' || value === 'block-all' ? value : 'all';
 }
 
 function normalizeTrackerBlockEnabled(value: unknown, fallbackAdBlockEnabled: boolean): boolean {
@@ -468,14 +474,6 @@ function normalizeShowBookmarksBar(value: unknown): boolean {
   return value;
 }
 
-function normalizeCookiesEnabled(value: unknown): boolean {
-  if (typeof value !== 'boolean') {
-    return DEFAULT_BROWSER_SETTINGS.cookiesEnabled;
-  }
-
-  return value;
-}
-
 function normalizeDevSetting(value: unknown): boolean {
   // Only force-disable this in explicit release builds.
   if (FORCE_DISABLE_DEV_SETTING) {
@@ -582,7 +580,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     sidebarSections: normalizeSidebarSections(candidate.sidebarSections),
     sidebarSectionOrder: normalizeSidebarSectionOrder(candidate.sidebarSectionOrder ?? candidate.sidebarSections),
     sidebarShowTooltips: candidate.sidebarShowTooltips !== false,
-    cookiesEnabled: normalizeCookiesEnabled(candidate.cookiesEnabled),
+    cookieMode: normalizeCookieMode(candidate.cookieMode),
     historyRetentionDays: normalizeHistoryRetentionDays(candidate.historyRetentionDays),
     dev: normalizeDevSetting(candidate.dev ?? candidate.hiddenDevSettingEnabled),
   };
@@ -761,6 +759,14 @@ export function saveBrowserSettings(next: Partial<BrowserSettings>): BrowserSett
       const overrides = workspaceSettings(normalized);
       localStorage.setItem(`mira.workspace.settings.v1.${electron.workspaceId}`, JSON.stringify(overrides));
       void electron.ipcRenderer.invoke('workspace-settings-save', overrides).catch(() => undefined);
+      // Other settings apply to the whole profile, so they are saved with the regular ones.
+      const shared = Object.keys(next).filter((key) => !(WORKSPACE_SETTING_KEYS as readonly string[]).includes(key)) as (keyof BrowserSettings)[];
+      if (shared.length) {
+        const stored = JSON.parse(localStorage.getItem(BROWSER_SETTINGS_STORAGE_KEY) || '{}');
+        localStorage.setItem(BROWSER_SETTINGS_STORAGE_KEY, JSON.stringify({
+          ...stored, ...Object.fromEntries(shared.map((key) => [key, normalized[key]])),
+        }));
+      }
     } else localStorage.setItem(BROWSER_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
   } catch {
     // Ignore storage failures and still return normalized values.

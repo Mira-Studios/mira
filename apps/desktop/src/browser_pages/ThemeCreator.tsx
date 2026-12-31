@@ -645,10 +645,9 @@ export default function ThemeCreator() {
   }, [themeName, themeAuthor, themeMode, colors, fonts, livePreviewEnabled, fallbackThemeForMode]);
 
   useEffect(() => {
-    if (livePreviewEnabled) return;
-
-    const settingsThemeId = getBrowserSettings().themeId;
-    applyTheme(getThemeById(settingsThemeId));
+    if (!livePreviewEnabled) return;
+    // Turning the preview off or leaving the page brings back the selected theme.
+    return () => applyTheme(getThemeById(getBrowserSettings().themeId));
   }, [livePreviewEnabled]);
 
   const handleExport = () => {
