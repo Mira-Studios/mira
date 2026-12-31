@@ -389,6 +389,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
     (url?: string, options?: { activate?: boolean; toIndex?: number }) => {
       const requestedUrl = url?.trim() ? url : getNewTabUrl();
       const resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
+
       const tab = createInitialTab(resolvedUrl);
 
       setTabs((previous) => {
