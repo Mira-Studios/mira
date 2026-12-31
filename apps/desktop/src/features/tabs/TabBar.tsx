@@ -595,7 +595,6 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
       { type: 'separator' },
       {
         type: 'item',
-        label: 'Close',
         shortcut: `${primaryShortcutLabel}+W`,
         onSelect: () => closeTab(tabMenuState.tabId, { showUndo: true }),
       },
