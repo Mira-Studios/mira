@@ -1,4 +1,5 @@
 // Build the renderer first, then run this file with Electron.
+import './backgroundWindows.electron.ts';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync } from 'node:fs';

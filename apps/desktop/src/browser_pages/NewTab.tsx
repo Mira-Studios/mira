@@ -11,7 +11,8 @@ import {
   getBrowserSettings,
   getSearchUrlFromInput,
 } from '../features/settings/browserSettings';
-import { markPendingHttpsUpgrade, toHttpsUrlFromHttp } from '../features/security/unsecureSitePolicy';
+import { getAddressUrl } from '../features/history/addressInput';
+import { upgradeTypedAddress } from '../features/security/unsecureSitePolicy';
 
 const NEW_TAB_INTRO_SHOWN_KEY = 'mira.newtab.intro.shown.v1';
 const INTRO_BLOCK_HEIGHT = 300;
@@ -116,19 +117,11 @@ export default function NewTab() {
     if (!trimmed) return;
 
     if (isSupportedProtocol(trimmed)) {
-      if (/^http:\/\//i.test(trimmed)) {
-        const httpsUrl = toHttpsUrlFromHttp(trimmed);
-        if (httpsUrl) {
-          markPendingHttpsUpgrade(trimmed, httpsUrl);
-          navigate(httpsUrl);
-          setQuery('');
-          return;
-        }
-      }
-      navigate(trimmed);
+      navigate(upgradeTypedAddress(trimmed, trimmed));
     } else if (isLikelyDomainOrUrl(trimmed)) {
-      const url = trimmed.startsWith('//') ? `https:${trimmed}` : `https://${trimmed}`;
-      navigate(url);
+      const url = getAddressUrl(trimmed)
+        ?? (trimmed.startsWith('//') ? `https:${trimmed}` : `https://${trimmed}`);
+      navigate(upgradeTypedAddress(trimmed, url));
     } else {
       const settings = getBrowserSettings();
       navigate(

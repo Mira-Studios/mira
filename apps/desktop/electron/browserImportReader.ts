@@ -108,7 +108,8 @@ export async function readBrowserSource(source: Source, options: { bookmarks: bo
         const convert = (row: typeof rows[number], depth = 0): ImportedBookmark[] => {
           if (depth > 32) return [];
           if (row.type === 1) { const url = importableUrl(row.url); return url ? [{ type: 'bookmark', title: row.title || url, url }] : []; }
-          if (row.type !== 2) return [];
+          // Firefox lists tagged pages a second time under its hidden tags folder, without their titles.
+          if (row.type !== 2 || row.guid === 'tags________') return [];
           const children = (byParent.get(row.id) || []).flatMap(child => convert(child, depth + 1));
           if (row.guid === 'root________') return children;
           return [{ type: 'folder', title: row.title || ({ toolbar_____: 'Bookmarks toolbar', menu________: 'Bookmarks menu', unfiled_____: 'Other bookmarks', mobile______: 'Mobile bookmarks' } as Record<string, string>)[row.guid] || 'Bookmarks', children }];

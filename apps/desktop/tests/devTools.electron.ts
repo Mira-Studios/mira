@@ -1,4 +1,5 @@
 // Run with ELECTRON_RUN_AS_NODE unset: electron tests/devTools.electron.ts
+import './backgroundWindows.electron.ts';
 import { app, BrowserWindow, webContents, WebContentsView } from 'electron';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';

@@ -1,4 +1,5 @@
 // Build the renderer first, then run with Electron (ELECTRON_RUN_AS_NODE unset).
+import './backgroundWindows.electron.ts';
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
