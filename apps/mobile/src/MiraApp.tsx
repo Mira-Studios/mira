@@ -444,7 +444,11 @@ function MobileWebTab({
   return (
     <WebView
       // Private cookies on iOS end with the view, so typing an address must not replace it.
-      key={`${tab.id}-${incognito}-${tab.isPrivate ? '' : tab.reloadToken}`}
+      key={[
+        tab.id,
+        tab.isPrivate ? '' : tab.reloadToken,
+        incognito,
+      ].join('-')}
       ref={webViewRef}
       source={{ uri: tab.url }}
       setSupportMultipleWindows
@@ -627,13 +631,7 @@ function BrowserChrome({
     searchInPage,
     setActive,
   } = useTabs();
-  const [addressValue, setAddressValue] = useState(activeTab?.url ?? settings.newTabPage);
-  const [tabSheetOpen, setTabSheetOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [findSheetOpen, setFindSheetOpen] = useState(false);
-  const [findValue, setFindValue] = useState('');
   const [privateTabsSupported, setPrivateTabsSupported] = useState(false);
-  const initialUrlHandledRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -651,6 +649,13 @@ function BrowserChrome({
       !tab.url.startsWith('mira://') &&
       (tab.id === activeTab?.id || (tab.isPrivate && Platform.OS === 'ios')),
   );
+
+  const [addressValue, setAddressValue] = useState(activeTab?.url ?? settings.newTabPage);
+  const [tabSheetOpen, setTabSheetOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [findSheetOpen, setFindSheetOpen] = useState(false);
+  const [findValue, setFindValue] = useState('');
+  const initialUrlHandledRef = useRef(false);
 
   useEffect(() => {
     setAddressValue(activeTab?.url ?? settings.newTabPage);

@@ -18,8 +18,8 @@ import {
   type BrowserSettings,
 } from '../settings/browserSettings';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
-import { clearPrivateData, getSavedSession } from './privateTabs';
 import type { Tab } from './types';
+import { clearPrivateData, getSavedSession } from './privateTabs';
 
 const SESSION_STORAGE_KEY = 'mira.mobile.session.tabs.v1';
 const INTERNAL_FAVICON_URL = 'mira://favicon';
@@ -408,6 +408,7 @@ export default function TabsProvider({ children }: { children: ReactNode }) {
       const requestedUrl = url?.trim() ? url : settings.newTabPage;
 
       const resolvedUrl = normalizeTabNavigationUrl(requestedUrl);
+
       const tab = createInitialTab(resolvedUrl, options?.isPrivate);
 
       setTabs((previous) => {

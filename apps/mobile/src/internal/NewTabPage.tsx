@@ -112,6 +112,12 @@ export default function NewTabPage({
           </>
         )}
       </View>
+      {activeTab?.isPrivate && (
+        <Text style={{ marginBottom: 16, maxWidth: 400, textAlign: 'center', color: theme.colors.textMuted }}>
+          This tab is private. Mira does not save its history, and its cookies are deleted when you close
+          all private tabs.
+        </Text>
+      )}
       <TextInput
         value={query}
         onChangeText={setQuery}
@@ -135,12 +141,6 @@ export default function NewTabPage({
           if (query.trim()) navigate(query.trim());
         }}
       />
-      {activeTab?.isPrivate && (
-        <Text style={{ marginTop: 16, maxWidth: 400, textAlign: 'center', color: theme.colors.textMuted }}>
-          This tab is private. Mira does not save its history, and its cookies are deleted when you close
-          all private tabs.
-        </Text>
-      )}
     </View>
   );
 }
