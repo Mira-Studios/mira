@@ -62,6 +62,7 @@ import { configureProfiles, setupProfiles } from './profiles.ts';
 import { WorkspaceStore } from './workspaceStore.ts';
 import { workspaceSettings } from './workspacePolicy.ts';
 import { setupPictureInPicture } from './pictureInPicture.ts';
+import { setupTabPreview } from './tabPreview.ts';
 import { setupQuickNavigate } from './quickNavigate.ts';
 let pictureInPicture: ReturnType<typeof setupPictureInPicture> | undefined;
 
@@ -6082,6 +6083,7 @@ app.whenReady().then(async () => {
   setupAdBlocker();
   setupBlockingSettingsHandlers();
   setupMainFrameHttpErrorReporter();
+  setupTabPreview();
   setupWindowControlsHandlers();
   setupMailtoHandlers();
   setupDefaultBrowserHandlers();

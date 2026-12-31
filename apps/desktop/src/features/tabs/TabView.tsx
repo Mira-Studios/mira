@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useTabs } from './TabsProvider';
 import { selectPageFavicon } from './tabMetadata';
+import { DRAW_TAB_EVENT } from './tabPreviewPolicy';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
@@ -499,6 +500,12 @@ export default function TabView() {
     Record<string, ExternalErrorState>
   >({});
   const lastNativeContextCommandRef = React.useRef<{ signature: string; at: number } | null>(null);
+  const [drawnTabId, setDrawnTabId] = useState<string | null>(null);
+  useEffect(() => {
+    const onDraw = (event: Event) => setDrawnTabId((event as CustomEvent<string | null>).detail);
+    window.addEventListener(DRAW_TAB_EVENT, onDraw);
+    return () => window.removeEventListener(DRAW_TAB_EVENT, onDraw);
+  }, []);
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
   const redoShortcutLabel = isMacOS ? 'Cmd+Shift+Z' : 'Ctrl+Y';
@@ -1765,6 +1772,8 @@ export default function TabView() {
               display: 'flex',
               flexDirection: 'column',
               overflow: 'hidden',
+              // Drawn behind the visible tab while its preview is captured.
+              ...(!isVisible && tab.id === drawnTabId ? { visibility: 'visible', zIndex: -1 } : {}),
             }}
           >
             {isEditorUrl(tab.url) ? <FileEditor key={`${tab.url}:${tab.reloadToken}`} tab={tab} active={isVisible} /> : isInternal(tab.url) ? (

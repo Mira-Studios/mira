@@ -109,6 +109,7 @@ export type BrowserSettings = {
   showPerfOverlay: boolean;
   dev: boolean;
   showBookmarkButton: boolean;
+  tabPreviews: boolean;
   showProfileMenu: boolean;
   showWorkspaceMenu: boolean;
   showBookmarksBar: boolean;
@@ -166,6 +167,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   showPerfOverlay: false,
   dev: true,
   showBookmarkButton: true,
+  tabPreviews: true,
   showProfileMenu: false,
   showWorkspaceMenu: false,
   showBookmarksBar: false,
@@ -565,6 +567,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     ),
     showPerfOverlay: normalizeShowPerfOverlay(candidate.showPerfOverlay),
     showBookmarkButton: normalizeShowBookmarkButton(candidate.showBookmarkButton),
+    tabPreviews: candidate.tabPreviews !== false,
     showProfileMenu: candidate.showProfileMenu === true,
     showWorkspaceMenu: candidate.showWorkspaceMenu === true,
     pipOnTabSwitch: candidate.pipOnTabSwitch !== false,
