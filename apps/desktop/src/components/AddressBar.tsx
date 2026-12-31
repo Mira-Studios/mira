@@ -441,13 +441,16 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
 
   const selectSuggestion = (suggestion: AddressSuggestion) => {
     completedSuggestionRef.current = null;
-    setInput(suggestion.value);
-    setSuggestionsDismissed(true);
-    setSelectedSuggestion(-1);
     if (suggestion.kind === 'answer') {
+      setInput(suggestion.value);
+      setSuggestionsDismissed(true);
+      setSelectedSuggestion(-1);
       void navigator.clipboard.writeText(suggestion.value).catch(() => undefined);
       return;
     }
+    setInput(suggestion.value);
+    setSuggestionsDismissed(true);
+    setSelectedSuggestion(-1);
     if (suggestion.kind === 'tab' && suggestion.windowId !== undefined) {
       const sourceTabId = activeId;
       void electron?.ipcRenderer.invoke<boolean>('open-tabs-activate', {
