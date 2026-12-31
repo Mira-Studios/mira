@@ -1,4 +1,5 @@
 import { topLevelDomains } from './topLevelDomains.ts';
+import { isLoopbackHost } from '../security/unsecureSitePolicy.ts';
 
 /** Accept native absolute paths without probing disks or network shares while typing. */
 export function getLocalFileUrl(input: string): string | null {
@@ -60,6 +61,7 @@ export function getAddressUrl(input: string): string | null {
     if (!authority || authority.includes('@')) return null;
     const host = url.hostname.toLowerCase();
     if (!host || (url.port && Number(url.port) === 0)) return null;
+    if (!explicitScheme && isLoopbackHost(host)) url.protocol = 'http:';
 
     // URL() validates IPv6 syntax and IPv4 octet ranges. Check the original
     // IPv4 spelling too, so shorthand, hex and octal aren't mistaken for IPs.

@@ -121,9 +121,39 @@ export function consumePendingHttpsUpgradeHttpUrl(httpsUrl: string): string | nu
   }
 }
 
+/** Local servers rarely have a certificate, and their traffic never leaves this device. */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(?:\.\d+){3}$/.test(host);
+}
+
+/** Upgrade a typed address to HTTPS, remembering HTTP in case the site does not support it. */
+export function upgradeTypedAddress(input: string, url: string): string {
+  if (/^http:/i.test(url)) {
+    const httpsUrl = toHttpsUrlFromHttp(url);
+    if (!httpsUrl) return url;
+    markPendingHttpsUpgrade(url, httpsUrl);
+    return httpsUrl;
+  }
+  if (/^https:/i.test(url) && !/^https:/i.test(input.trim())) {
+    markPendingHttpsUpgrade(url.replace(/^https:/i, 'http:'), url);
+  }
+  return url;
+}
+
+/** Failures that suggest the site is up but does not serve HTTPS properly. */
+export function isHttpsUpgradeFailure({ errorCode, errorDescription = '' }: {
+  errorCode: number; errorDescription?: string;
+}): boolean {
+  // Connection closed, reset, refused, failed, SSL protocol error, timed out.
+  return [-100, -101, -102, -104, -107, -118].includes(errorCode)
+    || (errorCode <= -200 && errorCode > -300) // Certificate errors.
+    || /ERR_(SSL|CERT)_/i.test(errorDescription);
+}
+
 export function toHttpsUrlFromHttp(url: string): string | null {
   const parsed = normalizeSchemeUrl(url);
-  if (!parsed || parsed.protocol.toLowerCase() !== 'http:') return null;
+  if (!parsed || parsed.protocol.toLowerCase() !== 'http:' || isLoopbackHost(parsed.hostname)) return null;
   parsed.protocol = 'https:';
   return parsed.toString();
 }

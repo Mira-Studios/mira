@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { phoneRequest, runPhone, type PhoneRequest, type PhoneCredential } from './phonePasskey.ts';
 import { randomUUID } from 'node:crypto';
 import { confirmEditorWindowClose } from './fileEditors.ts';
+import { signInRequest } from './siteSignInPolicy.ts';
 
-type Kind = 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey';
-type Answer = { accepted: boolean; value?: string; credential?: PhoneCredential };
+type Kind = 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey' | 'sign-in';
+type Answer = { accepted: boolean; value?: string; password?: string; credential?: PhoneCredential };
 const phoneBinary = process.platform !== 'darwin' ? '' : app.isPackaged
   ? join(process.resourcesPath, 'mira-phone-passkey')
   : join(import.meta.dirname, '../native/phone-passkey/target/debug/mira-phone-passkey');
@@ -20,6 +21,8 @@ type Pending = {
 const pending = new Map<string, Pending>();
 const unloadDecisions = new Map<number, 'allow' | 'stay'>();
 const allowedWindows = new Set<number>();
+/** Pages asked to close by the user, whose questions must not stay hidden in a background tab. */
+const closingPages = new Set<WebContents>();
 const closingWindows = new Map<number, Promise<boolean>>();
 export function hasPendingWindowInteraction(hostId: number): boolean {
   return closingWindows.has(hostId) || [...pending.values()].some(request => request.hostId === hostId);
@@ -64,11 +67,17 @@ function ask(source: WebContents, kind: Kind, data: Record<string, unknown>, rep
   const clientId = typeof data.clientId === 'string' ? data.clientId.slice(0, 100) : undefined;
   let site = 'This page';
   try { site = new URL(typeof data.url === 'string' ? data.url : source.getURL()).hostname || site; } catch { /* Local page. */ }
+  const bringForward = kind === 'beforeunload' ? closingPages.has(source) : data.app === true && typeof data.tabId === 'string';
+  if (bringForward) {
+    if (host.isMinimized()) host.restore();
+    host.show();
+  }
   const payload = {
-    requestId, kind, webContentsId: source.id, site, phoneAvailable: !!phone,
+    bringForward, requestId, kind, webContentsId: source.id, site, phoneAvailable: !!phone,
     message: typeof data.message === 'string' ? data.message.slice(0, 4000) : '',
     defaultValue: typeof data.defaultValue === 'string' ? data.defaultValue.slice(0, 4000) : '',
     intent: data.intent === 'create' ? 'create' : 'get',
+    unresponsive: data.unresponsive === true,
     app: data.app === true,
     title: data.app === true && typeof data.title === 'string' ? data.title.slice(0, 200) : undefined,
     confirmLabel: data.app === true && typeof data.confirmLabel === 'string' ? data.confirmLabel.slice(0, 60) : undefined,
@@ -95,19 +104,46 @@ export function consumeUnloadDecision(contents: WebContents): 'allow' | 'stay' |
   return decision;
 }
 
-export function requestUnloadDialog(contents: WebContents): Promise<boolean> {
-  return new Promise((resolve) => ask(contents, 'beforeunload', {}, (answer) => resolve(answer.accepted)));
+export function requestUnloadDialog(contents: WebContents, unresponsive = false): Promise<boolean> {
+  return new Promise((resolve) => ask(contents, 'beforeunload', { unresponsive }, (answer) => resolve(answer.accepted)));
 }
 
-export async function confirmContentsClose(contents: WebContents): Promise<boolean> {
+const PAGE_ANSWER_TIMEOUT_MS = 3000;
+const NO_ANSWER = Symbol('no answer');
+const unresponsive = new WeakSet<WebContents>();
+/** Waits for a page to answer, but not forever: a page stuck in a script never does. */
+async function answerFrom<T>(contents: WebContents, answer: Promise<T>): Promise<T | typeof NO_ANSWER> {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  try {
+    return await Promise.race([answer, new Promise<typeof NO_ANSWER>((resolve) => {
+      timer = setInterval(() => {
+        // Scripts also pause while the page shows a dialog, which is up to the user.
+        if (![...pending.values()].some((request) => request.source === contents)) resolve(NO_ANSWER);
+      }, PAGE_ANSWER_TIMEOUT_MS);
+    })]);
+  } finally { clearInterval(timer); }
+}
+
+const closeChecks = new Map<WebContents, Promise<boolean>>();
+/** Asks a page whether it can close. Repeated requests share one check and its dialog. */
+export function confirmContentsClose(contents: WebContents): Promise<boolean> {
+  const current = closeChecks.get(contents);
+  if (current) return current;
+  const check = checkContentsClose(contents).finally(() => closeChecks.delete(contents));
+  closeChecks.set(contents, check);
+  return check;
+}
+
+async function checkContentsClose(contents: WebContents): Promise<boolean> {
   if (contents.isDestroyed()) return true;
+  unresponsive.delete(contents);
   try {
     for (const frame of contents.mainFrame.framesInSubtree) {
       // Chromium can keep an inactive frame in the tree without a live document.
       if (frame.detached || !frame.url) continue;
       let result: unknown;
       try {
-        result = await frame.executeJavaScript(`(() => {
+        result = await answerFrom(contents, frame.executeJavaScript(`(() => {
       if (window.__miraSiteInteractions) return window.__miraSiteInteractions.checkBeforeUnload();
       const event = new Event('beforeunload', {cancelable:true});
       let returnValue = '';
@@ -119,13 +155,17 @@ export async function confirmContentsClose(contents: WebContents): Promise<boole
         const value = handler?.call(window, event);
         return returnValue || event.defaultPrevented || (value !== undefined && value !== null) ? 'ask' : true;
       } finally { window.onbeforeunload = handler; }
-    })()`);
+    })()`));
       } catch (error) {
         if (contents.isDestroyed()) return true;
         // Script-disabled frames cannot run beforeunload handlers. Frames may
         // also disappear while a page is adding/removing embedded content.
         if (frame.detached || error === 'Script not run' || (error instanceof Error && error.message === 'Script not run')) continue;
         return requestUnloadDialog(contents);
+      }
+      if (result === NO_ANSWER) {
+        unresponsive.add(contents);
+        return requestUnloadDialog(contents, true);
       }
       if (result === 'ask') {
         const accepted = await new Promise<boolean>((resolve) => ask(contents, 'beforeunload', { url: frame.url }, (answer) => resolve(answer.accepted)));
@@ -140,13 +180,23 @@ export async function confirmContentsClose(contents: WebContents): Promise<boole
   }
 }
 
-export async function allowContentsClose(contents: WebContents): Promise<void> {
-  if (contents.isDestroyed()) return;
+/** Lets a page close without asking again. Returns false if it is not responding. */
+export async function allowContentsClose(contents: WebContents): Promise<boolean> {
+  if (contents.isDestroyed()) return true;
   unloadDecisions.set(contents.id, 'allow');
+  if (unresponsive.has(contents)) return false;
   for (const frame of contents.mainFrame.framesInSubtree) {
     if (frame.detached || !frame.url) continue;
-    await frame.executeJavaScript('window.__miraSiteInteractions?.allowNextUnload()').catch(() => undefined);
+    const allowed = frame.executeJavaScript('window.__miraSiteInteractions?.allowNextUnload()').catch(() => undefined);
+    if (await answerFrom(contents, allowed) === NO_ANSWER) return false;
   }
+  return true;
+}
+
+/** Checks whether a page can close, showing its tab if it has a question for the user. */
+export async function confirmUserClose(contents: WebContents): Promise<boolean> {
+  closingPages.add(contents);
+  try { return await confirmContentsClose(contents); } finally { closingPages.delete(contents); }
 }
 
 function windowGuests(win: BrowserWindow): WebContents[] {
@@ -162,7 +212,7 @@ export async function confirmWindowClose(win: BrowserWindow, commit = true): Pro
   if (!await confirmEditorWindowClose(win)) return false;
   const guests = windowGuests(win);
   for (const contents of guests) {
-    if (!await confirmContentsClose(contents)) return false;
+    if (!await confirmUserClose(contents)) return false;
     if (win.isDestroyed()) return true;
   }
   if (commit) for (const contents of guests) await allowContentsClose(contents);
@@ -281,13 +331,33 @@ export function setupSiteInteractions(getWindow: typeof resolveWindow, onBeforeW
       update('Preparing QR code…');
       return true;
     }
-    finish(id, { accepted: data.accepted === true, value: typeof data.value === 'string' ? data.value : undefined });
+    finish(id, {
+      accepted: data.accepted === true,
+      value: typeof data.value === 'string' ? data.value : undefined,
+      password: request.kind === 'sign-in' && typeof data.password === 'string' ? data.password : undefined,
+    });
     return true;
   });
-  app.on('web-contents-created', (_event, contents) => {
-    contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-      if (isMainFrame && !isInPlace) { cancelFor(contents); unloadDecisions.delete(contents.id); }
+  // A page that is still opening is not in getURL() yet.
+  const opening = new WeakMap<WebContents, string>();
+  app.on('login', (event, contents, details, auth, callback) => {
+    event.preventDefault();
+    // Mira's own window loads site icons, which must never ask for a password.
+    const host = contents && !contents.isDestroyed() ? hostFor(contents) : null;
+    const request = host && host.webContents !== contents
+      ? signInRequest(details, auth, [contents.getURL(), opening.get(contents)]) : null;
+    if (!request) { callback(); return; }
+    ask(contents, 'sign-in', request, (answer) => {
+      if (answer.accepted) callback(answer.value ?? '', answer.password ?? '');
+      else callback();
     });
+  });
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('did-start-navigation', (_event, url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) { opening.set(contents, url); cancelFor(contents); unloadDecisions.delete(contents.id); }
+    });
+    contents.on('did-redirect-navigation', (_event, url, _isInPlace, isMainFrame) => { if (isMainFrame) opening.set(contents, url); });
+    contents.on('did-stop-loading', () => opening.delete(contents));
     contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame) cancelFor(contents, true); });
     contents.once('destroyed', () => { cancelFor(contents); unloadDecisions.delete(contents.id); });
     contents.on('render-process-gone', () => cancelFor(contents));

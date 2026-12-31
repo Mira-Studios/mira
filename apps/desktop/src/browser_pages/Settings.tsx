@@ -25,6 +25,7 @@ import {
   getSearchEngineShortcuts,
   saveBrowserSettings,
   type AutoUpdateMode,
+  type CookieMode,
   type DevToolsOpenMode,
   type SearchEngine,
   type SearchEngineShortcutChars,
@@ -329,7 +330,8 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     () => initialSettings.addressBarPosition,
   );
   const [showBookmarksBar, setShowBookmarksBar] = useState(() => initialSettings.showBookmarksBar);
-  const [cookiesEnabled, setCookiesEnabled] = useState(() => initialSettings.cookiesEnabled);
+  const [cookieMode, setCookieMode] = useState(() => initialSettings.cookieMode);
+  const [otherSiteCookiesBlocked, setOtherSiteCookiesBlocked] = useState<boolean | null>(null);
   const [historyRetentionDays, setHistoryRetentionDays] = useState(() => initialSettings.historyRetentionDays);
   const [isSavingHistoryRetention, setIsSavingHistoryRetention] = useState(false);
   const [historyRetentionError, setHistoryRetentionError] = useState('');
@@ -667,6 +669,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
         themeId,
         rawFileDarkModeEnabled,
         animationsEnabled,
+        cookieMode,
         nativeTextFieldContextMenu,
         layoutId,
         tabSleepValue,
@@ -740,7 +743,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     showBookmarkButton,
     showProfileMenu,
     showBookmarksBar,
-    cookiesEnabled,
+    cookieMode,
   ]);
 
   useEffect(() => {
@@ -1149,7 +1152,11 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
   useEffect(() => {
     if (activeSection !== 'privacy-security') return;
     if (privacySecuritySubsection === 'site-permissions') void loadSitePermissions();
-    if (privacySecuritySubsection === 'cookies') void loadCookies();
+    if (privacySecuritySubsection === 'cookies') {
+      void loadCookies();
+      void electron?.ipcRenderer.invoke<boolean>('settings-other-site-cookies-blocked')
+        .then(setOtherSiteCookiesBlocked).catch(() => undefined);
+    }
   }, [activeSection, privacySecuritySubsection, loadSitePermissions, loadCookies]);
 
   useEffect(() => {
@@ -2076,10 +2083,15 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                   <button type="button" className="privacy-back" onClick={() => openPrivacySubsection(null)}><ChevronLeft size={16} aria-hidden="true" />Back</button>
                   <SettingsGroup>
                     <div className="settings-card-header"><h3 className="settings-card-title">Cookies</h3></div>
-                    <label htmlFor="cookies-enabled" className="settings-setting-row">
-                      <span className="settings-setting-meta"><span className="settings-setting-label">Allow cookies</span><span className="settings-setting-description">Let sites store cookies and site data.</span></span>
-                      <input id="cookies-enabled" type="checkbox" className="settings-toggle settings-setting-control" checked={cookiesEnabled} onChange={(event) => { setCookiesEnabled(event.currentTarget.checked); setSaveStatus('saving'); }} />
+                    <label htmlFor="cookie-mode" className="settings-setting-row">
+                      <span className="settings-setting-meta"><span className="settings-setting-label">Allow cookies</span><span className="settings-setting-description">{cookieMode === 'block-other-sites' ? 'Only the site you are visiting can use cookies. Some embedded sign-ins may stop working.' : cookieMode === 'block-all' ? 'No site can use cookies, so you cannot stay signed in. Saved cookies are kept but not sent.' : 'Sites can use cookies to keep you signed in and remember your choices.'}</span></span>
+                      <select id="cookie-mode" className="theme-input settings-select-input settings-setting-control" value={cookieMode} onChange={(event) => { setCookieMode(event.currentTarget.value as CookieMode); setSaveStatus('saving'); }}>
+                        <option value="all">From all sites</option>
+                        <option value="block-other-sites">Only from the site I’m visiting</option>
+                        <option value="block-all">Never</option>
+                      </select>
                     </label>
+                    {otherSiteCookiesBlocked !== null && otherSiteCookiesBlocked !== (cookieMode === 'block-other-sites') && <p className="privacy-notice" role="status">Restart Mira to finish applying this change.</p>}
                   </SettingsGroup>
                   <SettingsGroup>
                     <div className="settings-card-header privacy-group-heading">
