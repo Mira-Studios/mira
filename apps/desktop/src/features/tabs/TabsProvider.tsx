@@ -4,6 +4,7 @@ import { usePendingTabPrompts } from './usePendingTabPrompts';
 import { promptMatchesTab } from './tabPromptScope';
 import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef, useEffectEvent } from 'react';
 import { electron } from '../../electronBridge';
+import { isTabSleepProtected, selectTabIdsToSleep, type SleepCandidate, type SleepGuards } from './tabSleep';
 import type { DevToolsDockState } from '../../../electron/devTools';
 import { 
   getBrowserSettings, 
@@ -164,6 +165,8 @@ type TabsContextType = {
   closeTab: (id: string) => void;
   closeOtherTabs: (id: string) => void;
   closeTabsToRight: (id: string) => void;
+  sleepTabs: (tabIds: readonly string[], options: { skipAudible: boolean }) => void;
+  sleepableTabIds: (tabIds: readonly string[], options: { skipAudible: boolean }) => string[];
   moveTab: (fromId: string, toId: string) => void;
   moveTabToIndex: (tabId: string, toIndex: number, options?: { isPinned?: boolean }) => void;
   moveActiveTabBy: (delta: -1 | 1) => void;
@@ -217,6 +220,10 @@ type TabsContextType = {
   restoreWindowsFromPreviousSession: () => void;
   discardPreviousSession: () => void;
 };
+
+function toSleepCandidates(tabs: Tab[], audio: Record<string, { audible: boolean }>): SleepCandidate[] {
+  return tabs.map(tab => ({ ...tab, audible: audio[tab.id]?.audible === true }));
+}
 
 const TabsContext = createContext<TabsContextType>(null!);
 /**
@@ -2388,19 +2395,59 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     [activeId],
   );
 
+  const hasDevTools = useCallback((tabId: string) => {
+    const view = webviewMap.current[tabId];
+    if (!view) return false;
+    try {
+      const id = view.getWebContentsId?.();
+      return (id !== undefined && dockedDevToolsIds.includes(id)) || view.isDevToolsOpened();
+    } catch { return false; }
+  }, [dockedDevToolsIds]);
+  const hasPendingPrompt = useCallback((tabId: string) => Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId, webContentsId: getWebContentsIdForTab(tabId) })), [pendingTabPrompts, getWebContentsIdForTab]);
+  const getSleepGuards = useCallback((): SleepGuards => ({
+    activeId: activeIdRef.current, pipSourceTabId, hasDevTools, hasPendingPrompt,
+  }), [pipSourceTabId, hasDevTools, hasPendingPrompt]);
+
+  // Puts one tab to sleep in the user's sleep mode. The timer and Sleep now share it.
+  const putTabToSleep = useCallback((tab: Tab): Tab => {
+    // Capture tab state before freezing (async operation)
+    const webview = webviewMap.current[tab.id];
+    if (webview) {
+      // Capture state asynchronously
+      captureTabState(webview).then((frozenState) => {
+        if (frozenState) {
+          setTabs((currentTabs) =>
+            currentTabs.map((t) =>
+              t.id === tab.id && t.isSleeping && t.url === tab.url ? { ...t, frozenState } : t
+            )
+          );
+        }
+      }).catch(() => {
+        // Ignore capture errors, tab still freezes without state
+      });
+    }
+    return { ...tab, isSleeping: true };
+  }, []);
+
+  const sleepTabs = useCallback((tabIds: readonly string[], options: { skipAudible: boolean }) => {
+    const guards = getSleepGuards();
+    setTabs((currentTabs) => {
+      const ids = new Set(selectTabIdsToSleep(toSleepCandidates(currentTabs, tabAudioState), tabIds, { ...guards, ...options }));
+      if (!ids.size) return currentTabs;
+      return currentTabs.map((tab) => (ids.has(tab.id) ? putTabToSleep(tab) : tab));
+    });
+  }, [getSleepGuards, putTabToSleep, tabAudioState]);
+
+  const sleepableTabIds = useCallback((tabIds: readonly string[], options: { skipAudible: boolean }) => (
+    selectTabIdsToSleep(toSleepCandidates(tabsRef.current, tabAudioState), tabIds, { ...getSleepGuards(), ...options })
+  ), [getSleepGuards, tabAudioState]);
+
   useEffect(() => {
-    const hasDevTools = (tabId: string) => {
-      const view = webviewMap.current[tabId];
-      if (!view) return false;
-      try {
-        const id = view.getWebContentsId?.();
-        return (id !== undefined && dockedDevToolsIds.includes(id)) || view.isDevToolsOpened();
-      } catch { return false; }
-    };
     const sleepInactiveTabs = async () => {
       const now = Date.now();
       setTabs((currentTabs) => {
         let changed = false;
+        const guards = getSleepGuards();
         const nextTabs = currentTabs.map((tab) => {
           if (tab.id === activeId) {
             if (tab.editorUnloaded) return tab;
@@ -2416,28 +2463,11 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
             return tab;
           }
 
-          if (tab.id === pipSourceTabId || tab.restoreDeferred || tab.editorDirty || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) return tab;
+          if (isTabSleepProtected(tab, guards)) return tab;
           const shouldSleep = now - tab.lastActiveAt >= tabSleepAfterMs;
           if (shouldSleep && !tab.isSleeping) {
             changed = true;
-            // Capture tab state before freezing (async operation)
-            const webview = webviewMap.current[tab.id];
-            if (webview) {
-              // Capture state asynchronously
-              captureTabState(webview).then((frozenState) => {
-                if (frozenState) {
-                  setTabs((currentTabs) =>
-                    currentTabs.map((t) =>
-                      t.id === tab.id && t.isSleeping && t.url === tab.url ? { ...t, frozenState } : t
-                    )
-                  );
-                }
-              }).catch(() => {
-                // Ignore capture errors, tab still freezes without state
-              });
-            }
-
-            return { ...tab, isSleeping: true };
+            return putTabToSleep(tab);
           }
 
           return tab;
@@ -2452,10 +2482,11 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       }
 
       const now = Date.now();
+      const guards = getSleepGuards();
       let nextCheckInMs: number | null = null;
 
       for (const tab of tabs) {
-        if (tab.id === activeId || tab.id === pipSourceTabId || tab.isSleeping || tab.editorDirty || tab.restoreDeferred || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) continue;
+        if (tab.id === activeId || tab.isSleeping || isTabSleepProtected(tab, guards)) continue;
         const remainingMs = Math.max(tab.lastActiveAt + tabSleepAfterMs - now, 0);
         if (nextCheckInMs === null || remainingMs < nextCheckInMs) {
           nextCheckInMs = remainingMs;
@@ -2478,7 +2509,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         tabSleepTimerRef.current = null;
       }
     };
-  }, [tabs, activeId, tabSleepAfterMs, dockedDevToolsIds, pipSourceTabId, pendingTabPrompts, getWebContentsIdForTab]);
+  }, [tabs, activeId, tabSleepAfterMs, getSleepGuards, putTabToSleep]);
 
   // Capturing a sleeping tab updates the tabs array. Only resume animations
   // when the view actually wakes, rather than on each state update.
@@ -2731,6 +2762,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         closeTab,
         closeOtherTabs,
         closeTabsToRight,
+        sleepTabs,
+        sleepableTabIds,
         moveTab,
         moveTabToIndex,
         moveActiveTabBy,
