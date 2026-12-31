@@ -34,6 +34,8 @@ export type Tab = {
   isPinned?: boolean;
   isMuted?: boolean;
   group?: TabGroup;
+  /** Shared with the tab shown next to this one. */
+  splitId?: string;
   history: string[];
   historyIndex: number;
   reloadToken: number;

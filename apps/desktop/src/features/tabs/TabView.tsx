@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useTabs } from './TabsProvider';
+import { clampSplitPercent } from './splitView';
 import { selectPageFavicon } from './tabMetadata';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
@@ -464,6 +465,7 @@ export default function TabView() {
   const {
     tabs,
     activeId,
+    splitPartnerId,
     navigate,
     updateTabMetadata,
     syncNavigationHistory,
@@ -498,6 +500,12 @@ export default function TabView() {
   const [externalErrorByTabId, setExternalErrorByTabId] = useState<
     Record<string, ExternalErrorState>
   >({});
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [splitPercent, setSplitPercent] = useState(50);
+  const [fullscreenTabId, setFullscreenTabId] = useState<string | null>(null);
+  // A page that goes fullscreen gets the whole window, not only its half.
+  const besideId = fullscreenTabId === activeId ? undefined : splitPartnerId;
+  const leftId = besideId && tabs.find((tab) => tab.id === activeId || tab.id === besideId)?.id;
   const lastNativeContextCommandRef = React.useRef<{ signature: string; at: number } | null>(null);
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
@@ -531,6 +539,49 @@ export default function TabView() {
       }
     >
   >({});
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const update = (event: Event) => {
+      const tabId = (event.target as Element | null)?.getAttribute?.(WEBVIEW_TAB_ID_ATTR) ?? null;
+      setFullscreenTabId(event.type === 'enter-html-full-screen' ? tabId : null);
+    };
+    // These events do not bubble, but they can be captured.
+    container.addEventListener('enter-html-full-screen', update, true);
+    container.addEventListener('leave-html-full-screen', update, true);
+    return () => {
+      container.removeEventListener('enter-html-full-screen', update, true);
+      container.removeEventListener('leave-html-full-screen', update, true);
+    };
+  }, []);
+
+  const activateSplitPane = React.useEffectEvent((element: Element) => {
+    const view = element.closest(`[${WEBVIEW_TAB_ID_ATTR}]`);
+    if (besideId && view?.getAttribute(WEBVIEW_TAB_ID_ATTR) === besideId) setActive(besideId);
+  });
+  useEffect(() => {
+    const container = containerRef.current;
+    // Clicks inside a page never reach this document. Electron reports them as a focus event
+    // on the webview, which does not bubble and which React does not listen for.
+    const onFocus = (event: FocusEvent | Event) => {
+      if (event.target instanceof Element) activateSplitPane(event.target);
+    };
+    container?.addEventListener('focus', onFocus, true);
+    return () => container?.removeEventListener('focus', onFocus, true);
+  }, []);
+
+  // Choosing the other half from the tab strip or keyboard moves the page focus there too.
+  // Otherwise the next click in the old half would not register as a change.
+  useEffect(() => {
+    if (!besideId) return;
+    const focused = document.activeElement;
+    if (focused && focused === webviewMap.current[besideId]) {
+      const view = webviewMap.current[activeId];
+      if (view) view.focus();
+      else (focused as HTMLElement).blur();
+    }
+  }, [activeId, besideId]);
 
   const acknowledgeDetachedTransfer = React.useEffectEvent((transferId: string) => {
     if (!transferId || completedDetachedTransferIdsRef.current[transferId]) return;
@@ -1743,12 +1794,15 @@ export default function TabView() {
   ]);
 
   return (
-    <div style={{ flex: 1, minWidth: 0, position: 'relative', width: '100%', height: '100%', display: 'flex' }}>
+    <div ref={containerRef} style={{ flex: 1, minWidth: 0, position: 'relative', width: '100%', height: '100%', display: 'flex' }}>
       {renderTabs.map((tab) => {
-        const isVisible = tab.id === activeId;
+        const isActive = tab.id === activeId;
+        const isVisible = isActive || tab.id === besideId;
+        const isLeft = tab.id === leftId;
+        const inSplit = !!besideId && isVisible;
         if (tab.restoreDeferred && !isVisible) return null;
         if (isEditorUrl(tab.url) && tab.isSleeping) {
-          return isVisible ? <div key={tab.id} style={{ padding: 24 }}>Editor unloaded. <button className="theme-btn theme-btn-nav" onClick={() => reloadTab(tab.id)}>Load editor</button></div> : null;
+          return isVisible ? <div key={tab.id} style={{ padding: 24, position: 'absolute', top: 0, left: inSplit && !isLeft ? `${splitPercent}%` : 0 }}>Editor unloaded. <button className="theme-btn theme-btn-nav" onClick={() => reloadTab(tab.id)}>Load editor</button></div> : null;
         }
         if (tabSleepMode === 'discard' && tab.isSleeping && !isVisible) {
           return null;
@@ -1757,9 +1811,15 @@ export default function TabView() {
         return (
           <div
             key={tab.id}
+            data-split-pane={inSplit ? (isLeft ? 'left' : 'right') : undefined}
+            className={inSplit && isActive ? 'split-pane-active' : undefined}
+            onPointerDownCapture={inSplit && !isActive ? () => setActive(tab.id) : undefined}
             style={{
               position: 'absolute',
-              inset: 0,
+              top: 0,
+              bottom: 0,
+              left: inSplit && !isLeft ? `calc(${splitPercent}% + 4px)` : 0,
+              right: inSplit && isLeft ? `calc(${100 - splitPercent}% + 4px)` : 0,
               visibility: isVisible ? 'visible' : 'hidden',
               pointerEvents: isVisible ? 'auto' : 'none',
               display: 'flex',
@@ -1834,12 +1894,35 @@ export default function TabView() {
                     );
                   })()}
                 </div>
-                <DevToolsDock active={isVisible} getWebContentsId={() => webviewMap.current[tab.id]?.getWebContentsId?.()} />
+                {(!inSplit || isActive) && <DevToolsDock active={isVisible} getWebContentsId={() => webviewMap.current[tab.id]?.getWebContentsId?.()} />}
               </div>
             )}
           </div>
         );
       })}
+      {besideId && (
+        <div
+          role="separator"
+          aria-label="Resize split view"
+          aria-orientation="vertical"
+          aria-valuenow={Math.round(splitPercent)}
+          tabIndex={0}
+          className="split-divider"
+          style={{ left: `calc(${splitPercent}% - 4px)` }}
+          onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+          onPointerMove={(event) => {
+            const bounds = containerRef.current?.getBoundingClientRect();
+            if (!bounds?.width || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            setSplitPercent(clampSplitPercent(((event.clientX - bounds.left) / bounds.width) * 100));
+          }}
+          onDoubleClick={() => setSplitPercent(50)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            setSplitPercent((value) => clampSplitPercent(value + (event.key === 'ArrowLeft' ? -5 : 5)));
+          }}
+        />
+      )}
       <ContextMenu
         open={!!pageMenuState}
         anchor={pageMenuState ? { x: pageMenuState.x, y: pageMenuState.y } : null}

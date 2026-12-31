@@ -2,7 +2,7 @@ import { normalizeTabGroup, orderGroupedTabs, moveTabGroup as moveGroupTabs, rem
 import { promptDialog } from '../../components/appDialogs';
 import { usePendingTabPrompts } from './usePendingTabPrompts';
 import { promptMatchesTab } from './tabPromptScope';
-import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef, useEffectEvent } from 'react';
+import { createContext, useContext, useState, useReducer, useCallback, useEffect, useMemo, useRef, useEffectEvent } from 'react';
 import { electron } from '../../electronBridge';
 import type { DevToolsDockState } from '../../../electron/devTools';
 import { 
@@ -20,6 +20,7 @@ import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
+import { closeSplit, getSplitPartner, openSplit } from './splitView';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
 import {
@@ -143,6 +144,10 @@ type TabsContextType = {
   reloadTab: (id: string) => void;
   unloadEditorTab: (id: string) => void;
   duplicateTab: (id: string) => void;
+  /** The tab shown next to the active one, if any. */
+  splitPartnerId: string | undefined;
+  openSplitView: (id: string) => void;
+  closeSplitView: (id: string) => void;
   toggleTabPinned: (id: string) => void;
   createTabGroup: (tabId: string) => Promise<void>;
   moveTabToGroup: (tabId: string, groupId?: string, side?: 'before' | 'after') => void;
@@ -343,6 +348,7 @@ function normalizeTab(value: unknown, defaultTabUrl: string): Tab | null {
     isPinned: value.isPinned === true,
     isMuted: value.isMuted === true,
     group: value.isPinned === true ? undefined : normalizeTabGroup(value.group),
+    splitId: typeof value.splitId === 'string' && value.splitId ? value.splitId : undefined,
     history: normalizedHistory,
     historyIndex,
     reloadToken,
@@ -552,6 +558,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   const startupIncomingUrlsRef = useRef<string[]>([]);
   const tabsRef = useRef<Tab[]>([initialTabRef.current]);
   const activeIdRef = useRef(initialTabRef.current.id);
+  const splitPartnerId = useMemo(() => getSplitPartner(tabs, activeId)?.id, [tabs, activeId]);
   const lastFindQueryByTabRef = useRef<Record<string, string>>({});
   const activeFindRequestIdByTabRef = useRef<Record<string, number>>({});
   const navigateRef = useRef<
@@ -1362,6 +1369,21 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     [newTabToRight],
   );
 
+  const openSplitView = useCallback((id: string) => {
+    const currentId = activeIdRef.current;
+    let partnerId: string | undefined = id;
+    if (id === currentId) {
+      partnerId = openResolvedNewTabToRight(id, getBrowserSettings().newTabPage);
+      if (!partnerId) return;
+    }
+    const splitId = crypto.randomUUID();
+    setTabs(current => openSplit(current, currentId, partnerId, splitId));
+  }, [openResolvedNewTabToRight]);
+
+  const closeSplitView = useCallback((id: string) => {
+    setTabs(current => closeSplit(current, id));
+  }, []);
+
   const openRecentlyClosed = () => {
     const existing = tabs.find(tab => tab.url === 'mira://recently-closed');
     if (existing) setActive(existing.id);
@@ -1538,7 +1560,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       const nextIndex =
         closingIndex >= 0 ? Math.min(closingIndex, next.length - 1) : next.length - 1;
       const question = closeQuestionRef.current;
-      const nextActive = next.find((tab) => question?.tabId === id && tab.id === question.returnTo) ?? next[nextIndex];
+      const nextActive = next.find((tab) => question?.tabId === id && tab.id === question.returnTo)
+        ?? getSplitPartner(existingTabs, id) ?? next[nextIndex];
       if (!nextActive) return next;
       const nextActiveId = nextActive.id;
       const now = Date.now();
@@ -1813,7 +1836,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
           const tab = groupId && original.group?.id === groupId && original.group.collapsed
             ? { ...original, group: { ...original.group, collapsed: false } } : original;
           if (tab !== original) changed = true;
-          if (tab.id === activeId || tab.id === id) {
+          if (tab.id === activeId || tab.id === splitPartnerId || tab.id === id) {
             const nextLastActiveAt = now;
             const nextIsSleeping = tab.id === id ? false : tab.isSleeping;
             if (tab.lastActiveAt !== nextLastActiveAt || tab.isSleeping !== nextIsSleeping) {
@@ -1834,15 +1857,16 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       activeIdRef.current = id;
       setActiveId(id);
     },
-    [activeId],
+    [activeId, splitPartnerId],
   );
 
   useEffect(() => {
     setTabs((currentTabs) => {
-      if (!currentTabs.some((tab) => tab.id === activeId && tab.restoreDeferred)) return currentTabs;
-      return currentTabs.map((tab) => tab.id === activeId ? { ...tab, restoreDeferred: false } : tab);
+      const waiting = (tab: Tab) => (tab.id === activeId || tab.id === splitPartnerId) && tab.restoreDeferred;
+      if (!currentTabs.some(waiting)) return currentTabs;
+      return currentTabs.map((tab) => waiting(tab) ? { ...tab, restoreDeferred: false } : tab);
     });
-  }, [activeId]);
+  }, [activeId, splitPartnerId]);
 
   const updateTabMetadata = useCallback(
     (id: string, metadata: { title?: string; favicon?: string | null }) => {
@@ -1967,9 +1991,10 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     const ipc = electron?.ipcRenderer;
     if (ipc && activeId) {
       const webContentsId = getWebContentsIdForTab(activeId);
-      void ipc.invoke('tab-set-active-webcontents', webContentsId ?? null).catch(() => undefined);
+      const besideId = splitPartnerId ? getWebContentsIdForTab(splitPartnerId) : undefined;
+      void ipc.invoke('tab-set-active-webcontents', webContentsId ?? null, besideId ?? null).catch(() => undefined);
     }
-  }, [tabs, activeId, getWebContentsIdForTab]);
+  }, [tabs, activeId, splitPartnerId, getWebContentsIdForTab]);
 
   useEffect(() => {
     if (!tabs.length) {
@@ -2402,7 +2427,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       setTabs((currentTabs) => {
         let changed = false;
         const nextTabs = currentTabs.map((tab) => {
-          if (tab.id === activeId) {
+          if (tab.id === activeId || tab.id === getSplitPartner(currentTabs, activeId)?.id) {
             if (tab.editorUnloaded) return tab;
             if (tab.isSleeping) {
               changed = true;
@@ -2457,6 +2482,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       for (const tab of tabs) {
         if (tab.id === activeId || tab.id === pipSourceTabId || tab.isSleeping || tab.editorDirty || tab.restoreDeferred || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) continue;
         const remainingMs = Math.max(tab.lastActiveAt + tabSleepAfterMs - now, 0);
+        if (tab.id === getSplitPartner(tabs, activeId)?.id) continue;
         if (nextCheckInMs === null || remainingMs < nextCheckInMs) {
           nextCheckInMs = remainingMs;
         }
@@ -2487,7 +2513,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     const sleeping = new Set<WebviewElement>();
     for (const tab of tabs) {
       const view = webviewMap.current[tab.id];
-      if (!view || !tab.isSleeping || tab.id === activeId) continue;
+      if (!view || !tab.isSleeping || tab.id === activeId || tab.id === splitPartnerId) continue;
       sleeping.add(view);
       if (!pausedViews.current.has(view)) pauseAnimations(view);
     }
@@ -2495,7 +2521,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       if (!sleeping.has(view)) resumeAnimations(view);
     }
     pausedViews.current = sleeping;
-  }, [tabs, activeId]);
+  }, [tabs, activeId, splitPartnerId]);
 
   useEffect(() => {
     if (!hydratedRef.current || !isBootstrapReady) return;
@@ -2710,6 +2736,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         reloadTab,
         unloadEditorTab,
         duplicateTab,
+        splitPartnerId,
+        openSplitView,
+        closeSplitView,
         toggleTabPinned,
         createTabGroup,
         moveTabToGroup,

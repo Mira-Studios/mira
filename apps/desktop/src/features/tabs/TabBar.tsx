@@ -5,7 +5,8 @@ import { promptDialog } from '../../components/appDialogs';
 import TabFavicon from './TabFavicon';
 import { openQuickNavigateEditor } from '../quickNavigate/quickNavigate';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ChevronDown, Plus, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, Columns2, Plus, Volume2, VolumeX, X } from 'lucide-react';
+import { getSplitPartner } from './splitView';
 import { useTabs } from './TabsProvider';
 import { isEditorUrl } from '../editor/editorLifecycle';
 import type { Tab } from './types';
@@ -105,6 +106,9 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     reloadTab,
     unloadEditorTab,
     duplicateTab,
+    splitPartnerId,
+    openSplitView,
+    closeSplitView,
     toggleTabPinned,
     createTabGroup,
     moveTabToGroup,
@@ -577,6 +581,9 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         label: 'Duplicate',
         onSelect: () => duplicateTab(tabMenuState.tabId),
       },
+      getSplitPartner(tabs, tabMenuState.tabId)
+        ? { type: 'item', label: 'Close Split View', onSelect: () => closeSplitView(tabMenuState.tabId) }
+        : { type: 'item', label: tabMenuState.tabId === activeId ? 'Split with New Tab' : 'Split with Current Tab', onSelect: () => openSplitView(tabMenuState.tabId) },
       {
         type: 'item',
         label: tabs[tabIndex]?.isPinned ? 'Unpin Tab' : 'Pin Tab',
@@ -615,11 +622,14 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   }, [
     tabMenuState,
     tabs,
+    activeId,
     orientation,
     newTabToRight,
     reloadTab,
     unloadEditorTab,
     duplicateTab,
+    openSplitView,
+    closeSplitView,
     toggleTabPinned,
     createTabGroup,
     moveTabToGroup,
@@ -673,6 +683,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         return;
       }
       if (command === 'unload-editor') { unloadEditorTab(tabId); return; }
+      if (command === 'split-open') { openSplitView(tabId); return; }
+      if (command === 'split-close') { closeSplitView(tabId); return; }
       if (command === 'duplicate') {
         duplicateTab(tabId);
         return;
@@ -692,7 +704,22 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
 
     ipc.on('tab-native-context-command', onNativeContextCommand);
     return () => ipc.off('tab-native-context-command', onNativeContextCommand);
-  }, [newTabToRight, reloadTab, unloadEditorTab, duplicateTab, toggleTabPinned, createTabGroup, moveTabToGroup, closeTab, closeOtherTabs, closeTabsToRight, orientation, tabs]);
+  }, [
+    newTabToRight,
+    reloadTab,
+    unloadEditorTab,
+    duplicateTab,
+    openSplitView,
+    closeSplitView,
+    toggleTabPinned,
+    createTabGroup,
+    moveTabToGroup,
+    closeTab,
+    closeOtherTabs,
+    closeTabsToRight,
+    orientation,
+    tabs,
+  ]);
 
   useEffect(() => {
     if (!draggingTabId) return;
@@ -1381,6 +1408,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
             const groupCollapsed = group?.collapsed === true;
             const sizeCollapsed = isCollapsed || groupCollapsed;
             const isActive = tab.id === activeId;
+            const splitPartner = getSplitPartner(tabs, tab.id);
             const activeOutlineColor = !isVertical && groupColor ? groupColor : 'var(--surfaceBorder, var(--tabBorder))';
             const groupCount = group ? tabs.filter(tab => tab.group?.id === group.id).length : 0;
 
@@ -1499,13 +1527,15 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                         groups: groups.map(({ id, name }) => ({ id, name })),
                         isVertical,
                         isEditor: isEditorUrl(tab.url),
+                        isSplit: !!splitPartner,
+                        isActive: tab.id === activeId,
                       })
                       .catch(() => undefined);
                     return;
                   }
                   setTabMenuState({ tabId: tab.id, x: event.clientX, y: event.clientY });
                 }}
-                className={`theme-tab${isVertical && tab.isPinned ? ' vertical-pinned-tile' : ''}${group ? ' tab-group-member' : ''} ${tab.id === activeId ? 'theme-tab-selected' : ''}${
+                className={`theme-tab${isVertical && tab.isPinned ? ' vertical-pinned-tile' : ''}${group ? ' tab-group-member' : ''} ${tab.id === activeId ? 'theme-tab-selected' : ''}${tab.id === splitPartnerId ? ' tab-split-partner' : ''}${
                   settledActiveId !== activeId && (tab.id === activeId || tab.id === settledActiveId)
                     ? ' tab-selection-changing' : ''
                 }${
@@ -1585,6 +1615,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
                   justifyContent: tab.isPinned ? 'center' : undefined,
                 }}>
                 {(!tab.isPinned || isVertical || !showAudio) && <TabFavicon url={tab.url} src={displayFavicon} size={faviconSize} deferred={tab.restoreDeferred} />}
+                {splitPartner && !tab.isPinned && <span role="img" aria-label={`Split with ${splitPartner.title}`} title={`Split with ${splitPartner.title}`} style={{ display: 'inline-flex', flexShrink: 0 }}><Columns2 size={13} aria-hidden="true" /></span>}
                 {!tab.isPinned && <span
                   title={displayTitle}
                   className="tab-title"
