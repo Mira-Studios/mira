@@ -7,9 +7,9 @@ import './Settings.css';
 import appIcon from '../assets/mira_icon.png';
 import appWordmark from '../assets/mira.png';
 import NewTabAppearanceSettings from './NewTabAppearanceSettings';
+import { HiddenElementsSetting } from '../features/hiddenElements/HiddenElements';
 import ProfileSettings from './ProfileSettings';
 import SidebarSettings from './SidebarSettings';
-import { HiddenElementsSetting } from '../features/hiddenElements/HiddenElements';
 import Workspaces from './Workspaces';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
@@ -1498,6 +1498,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     }}
                   />
                 </label>
+                <HiddenElementsSetting />
 
                 <label htmlFor="youtube-ad-beta-enabled" className="settings-setting-row">
                   <span className="settings-setting-meta">
@@ -1525,7 +1526,6 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     }}
                   />
                 </label>
-                <HiddenElementsSetting />
               </SettingsGroup>}
             </>
           )}

@@ -58,11 +58,11 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { setupFileEditors } from './fileEditors.ts';
 import { setupBackgroundImages } from './backgroundImages.ts';
 import { setupGitRepositories } from './gitRepositories.ts';
+import { setupHiddenElements } from './hiddenElements.ts';
+import { hiddenElementsSite } from './hiddenElementsPolicy.ts';
 import { configureProfiles, setupProfiles } from './profiles.ts';
 import { WorkspaceStore } from './workspaceStore.ts';
 import { workspaceSettings } from './workspacePolicy.ts';
-import { setupHiddenElements } from './hiddenElements.ts';
-import { hiddenElementsSite } from './hiddenElementsPolicy.ts';
 import { setupPictureInPicture } from './pictureInPicture.ts';
 import { setupQuickNavigate } from './quickNavigate.ts';
 let pictureInPicture: ReturnType<typeof setupPictureInPicture> | undefined;
@@ -6066,7 +6066,6 @@ app.whenReady().then(async () => {
     scope: host => workspaceByWindow.get(host.id) ?? 'profile',
   });
   setupWorkspaces();
-  setupHiddenElements();
   setupOpenTabHandlers({
     scope: win => setupWindows.has(win) || pictureInPicture?.isWindow(win.id) || isWebAppWindow(win.id) || onboardingWindowIds.has(win.id) || profilePickerWindowIds.has(win.id) ? null
       : privatePartitionsByWindow.get(win.id) ?? (workspaceByWindow.has(win.id) ? `workspace:${workspaceByWindow.get(win.id)}` : 'regular'),
@@ -6082,6 +6081,7 @@ app.whenReady().then(async () => {
   setupPageZoom(getHostWindowForContents, (host) => activeWebContentsByWindow.get(host.id));
   setupSitePermissionHandlers();
   setupUpdateHandlers();
+  setupHiddenElements();
   setupWebviewTabOpenHandler();
   setupAdBlocker();
   setupBlockingSettingsHandlers();

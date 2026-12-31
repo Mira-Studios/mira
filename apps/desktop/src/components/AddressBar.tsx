@@ -1099,8 +1099,9 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
               <div className="site-settings-panel-empty">{activePageInfo.statusLabel}</div>
             ) : (
               <div className="site-settings-panel-content">
-                <HiddenOnSite url={activeUrl ?? ''} />
                 {/* Button to open settings */}
+                <HiddenOnSite url={activeUrl ?? ''} />
+                {/* Opens the settings of this site */}
                 <button
                   type="button"
                   className="theme-btn theme-btn-nav site-settings-open-settings-btn"

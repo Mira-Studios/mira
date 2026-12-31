@@ -4,9 +4,9 @@ import { useTabs } from './TabsProvider';
 import { selectPageFavicon } from './tabMetadata';
 import { BROWSER_SETTINGS_CHANGED_EVENT, getBrowserSettings } from '../settings/browserSettings';
 import { getThemeById } from '../themes/themeLoader';
+import { electron } from '../../electronBridge';
 import { hiddenElementsSite } from '../../../electron/hiddenElementsPolicy';
 import { hideElement } from '../hiddenElements/HiddenElements';
-import { electron } from '../../electronBridge';
 import ContextMenu, { type ContextMenuEntry } from '../../components/ContextMenu';
 import DevToolsDock from '../../components/DevToolsDock';
 import FileEditor from '../editor/FileEditor';
@@ -1518,13 +1518,13 @@ export default function TabView() {
         return;
       }
 
-      if (command === 'hide-element') {
-        void hideElement(webContentsId);
+      if (command === 'copy-text') {
+        runWebviewContextAction('copy-text', { text }, { webContentsId });
         return;
       }
 
-      if (command === 'copy-text') {
-        runWebviewContextAction('copy-text', { text }, { webContentsId });
+      if (command === 'hide-element') {
+        void hideElement(webContentsId);
         return;
       }
 
