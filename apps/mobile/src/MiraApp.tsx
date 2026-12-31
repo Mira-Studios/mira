@@ -633,6 +633,16 @@ function BrowserChrome({
     setAddressValue(activeTab?.url ?? settings.newTabPage);
   }, [activeTab?.url, settings.newTabPage]);
 
+  const changeAddress = (value: string) => {
+    setAddressValue(value);
+    setAddressFocused(true);
+  };
+
+  const submitAddress = () => {
+    navigate(addressValue);
+    setAddressFocused(false);
+  };
+
   useEffect(() => {
     setAddressFocused(false);
   }, [activeTab?.id]);
@@ -675,25 +685,19 @@ function BrowserChrome({
           <View style={styles.row}>
             <TextInput
               value={addressValue}
-              onChangeText={(text) => {
-                setAddressValue(text);
-                setAddressFocused(true);
-              }}
-              onFocus={() => {
-                clearTimeout(addressBlurTimerRef.current);
-                setAddressFocused(true);
-              }}
-              onBlur={() => {
-                addressBlurTimerRef.current = setTimeout(() => setAddressFocused(false), 200);
-              }}
+              onChangeText={changeAddress}
               placeholder="Search or enter address"
               placeholderTextColor={theme.colors.textDim}
               style={[styles.textInput, { flex: 1 }]}
               autoCapitalize="none"
               autoCorrect={false}
-              onSubmitEditing={() => {
-                setAddressFocused(false);
-                navigate(addressValue);
+              onSubmitEditing={submitAddress}
+              onFocus={() => {
+                clearTimeout(addressBlurTimerRef.current);
+                setAddressFocused(true);
+              }}
+              onEndEditing={() => {
+                addressBlurTimerRef.current = setTimeout(() => setAddressFocused(false), 200);
               }}
             />
           </View>
