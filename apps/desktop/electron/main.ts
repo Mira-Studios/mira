@@ -11,6 +11,7 @@ import { GETTING_STARTED_STEPS, guideFinished } from './gettingStartedPolicy.ts'
 import { BlockRules, parseBlockRule } from './blockRules.ts';
 import { AdBlockLists } from './adBlockLists.ts';
 import { setupBrowserImport } from './browserImport.ts';
+import { LinkCleaner } from './linkTracking.ts';
 import { setupOpenTabHandlers } from './openTabHandlers.ts';
 import { CookieBlocker, normalizeCookieMode, readCookieMode, withoutHeader, type CookieMode } from './cookiePolicy.ts';
 import { normalizeTabGroup, orderGroupedTabs, TAB_GROUP_COLORS, type TabGroup } from './tabGroups.ts';
@@ -246,6 +247,7 @@ interface DetachedWindowDragSession {
 interface PersistedAppState {
   cookieMode?: CookieMode;
   onboardingCompleted?: boolean;
+  removeLinkTracking?: boolean;
   youtubeAdBetaEnabled?: boolean;
   adBlockEnabled?: boolean;
   trackerBlockEnabled?: boolean;
@@ -386,6 +388,9 @@ let isQuitting = false;
 let adBlockEnabled = false;
 let youtubeAdBetaEnabled = false;
 let trackerBlockEnabled = false;
+let removeLinkTracking = false;
+const linkCleaner = new LinkCleaner();
+const linkPrivacySessions = new Set<Electron.Session>();
 let quitOnLastWindowClose = false;
 let openExternalLinksInNewWindow = true;
 const cookieBlocker = new CookieBlocker();
@@ -1439,6 +1444,7 @@ function normalizeAppState(value: unknown): PersistedAppState {
   return {
     cookieMode: normalizeCookieMode(candidate.cookieMode),
     onboardingCompleted: candidate.onboardingCompleted === true,
+    removeLinkTracking: candidate.removeLinkTracking === true,
     youtubeAdBetaEnabled: candidate.youtubeAdBetaEnabled === true,
     adBlockEnabled: candidate.adBlockEnabled === true,
     trackerBlockEnabled: candidate.trackerBlockEnabled === true,
@@ -1451,6 +1457,8 @@ async function loadPersistedAppState(): Promise<void> {
     const parsed = JSON.parse(raw) as unknown;
     const normalized = normalizeAppState(parsed);
     onboardingCompleted = normalized.onboardingCompleted === true;
+    // Restored tabs load before the browser shell sends its preferences.
+    removeLinkTracking = normalized.removeLinkTracking === true;
     youtubeAdBetaEnabled = normalized.youtubeAdBetaEnabled === true;
     // Restored tabs load before the browser shell sends its preferences.
     adBlockEnabled = normalized.adBlockEnabled === true;
@@ -1465,6 +1473,7 @@ async function persistAppState(): Promise<void> {
   const payload: PersistedAppState = {
     cookieMode,
     onboardingCompleted,
+    removeLinkTracking,
     youtubeAdBetaEnabled,
     adBlockEnabled,
     trackerBlockEnabled,
@@ -2297,6 +2306,7 @@ function setupVersionExposure() {
     headers['Sec-CH-UA-Platform'] = `"${getChPlatform()}"`;
     headers['Sec-CH-UA-Platform-Version'] = `"${getChPlatformVersion()}"`;
     headers['Sec-CH-UA-Mobile'] = '?0';
+    if (removeLinkTracking) headers['Sec-GPC'] = '1';
 
     callback({ requestHeaders: headers });
   });
@@ -3779,9 +3789,37 @@ function toggleWindowDevTools(win: BrowserWindow): boolean {
   }
 }
 
+/** Pages read the Global Privacy Control choice from script as well as from the request header. */
+function updatePrivacySignal(ses: Electron.Session) {
+  const id = 'mira-global-privacy-control';
+  const registered = ses.getPreloadScripts().some((script) => script.id === id);
+  if (removeLinkTracking && !registered) {
+    ses.registerPreloadScript({
+      id, type: 'frame',
+      filePath: path.join(path.dirname(fileURLToPath(import.meta.url)), 'globalPrivacyControl.cjs'),
+    });
+  } else if (!removeLinkTracking && registered) ses.unregisterPreloadScript(id);
+}
+
+function setupLinkPrivacy(ses: Electron.Session = session.defaultSession) {
+  linkPrivacySessions.add(ses);
+  updatePrivacySignal(ses);
+  // The default session adds the header next to Mira's own.
+  if (ses === session.defaultSession) return;
+  ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    callback({
+      requestHeaders: removeLinkTracking && /^https?:/.test(details.url)
+        ? { ...details.requestHeaders, 'Sec-GPC': '1' } : details.requestHeaders,
+    });
+  });
+}
+
 function setupAdBlocker(ses: Electron.Session = session.defaultSession) {
   registerYoutubeAdPreload(ses);
   ses.webRequest.onBeforeRequest((details, callback) => {
+    const redirectURL = removeLinkTracking ? linkCleaner.clean(details) : null;
+    if (redirectURL !== null) { callback({ redirectURL }); return; }
+
     callback({ cancel: shouldBlockRequest(details) });
   });
 
@@ -3834,6 +3872,15 @@ function setupBlockingSettingsHandlers() {
     return youtubeAdBetaEnabled;
   });
 
+  ipcMain.handle('settings-set-remove-link-tracking', async (_event, enabled: unknown) => {
+    const next = enabled === true;
+    if (removeLinkTracking !== next) {
+      removeLinkTracking = next;
+      for (const ses of linkPrivacySessions) updatePrivacySignal(ses);
+      await persistAppState().catch(() => undefined);
+    }
+    return removeLinkTracking;
+  });
   ipcMain.handle('settings-set-tracker-block-enabled', async (_, enabled: unknown) => {
     const next = enabled !== false;
     if (trackerBlockEnabled !== next) {
@@ -5472,6 +5519,7 @@ function createWindow(
     privateSession.setUserAgent(session.defaultSession.getUserAgent());
     setupSessionPermissions(privateSession);
     setupAdBlocker(privateSession);
+    setupLinkPrivacy(privateSession);
     setupMainFrameHttpErrorReporter(privateSession);
     setupDeviceSession(privateSession);
     setupDownloadSession(privateSession);
@@ -5702,6 +5750,7 @@ function createWindow(
       for (const contents of electronWebContents.getAllWebContents()) {
         if (!contents.isDestroyed() && contents.session === privateSession) contents.close();
       }
+      linkPrivacySessions.delete(privateSession);
       void Promise.allSettled([privateSession.clearStorageData(), privateSession.clearCache(), privateSession.closeAllConnections()])
         .then(() => privatePartitions.delete(privatePartition));
     }
@@ -6080,6 +6129,7 @@ app.whenReady().then(async () => {
   setupUpdateHandlers();
   setupWebviewTabOpenHandler();
   setupAdBlocker();
+  setupLinkPrivacy();
   setupBlockingSettingsHandlers();
   setupMainFrameHttpErrorReporter();
   setupWindowControlsHandlers();

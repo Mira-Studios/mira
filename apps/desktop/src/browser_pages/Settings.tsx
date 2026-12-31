@@ -41,6 +41,7 @@ import {
   importThemeFromJson,
   type ThemeEntry,
 } from '../features/themes/themeLoader';
+import LinkTrackingSetting from '../features/settings/LinkTrackingSetting';
 import { applyLayout } from '../features/layouts/applyLayout';
 import {
   deleteCustomLayout,
@@ -2041,6 +2042,10 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
             <div className="privacy-content">
               {!privacySecuritySubsection && (
                 <>
+                  <SettingsGroup>
+                    <div className="settings-card-header"><h3 className="settings-card-title">Tracking</h3></div>
+                    <LinkTrackingSetting />
+                  </SettingsGroup>
                   <SettingsGroup>
                     <div className="settings-card-header"><h3 className="settings-card-title">Browsing history</h3></div>
                     <label htmlFor="history-retention" className="settings-setting-row">
