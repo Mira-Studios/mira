@@ -1,11 +1,19 @@
 import { getAddressUrl, getLocalFileUrl } from './addressInput.ts';
+import { quickAnswer } from '../quickAnswers/quickAnswers.ts';
 
 type AddressSource = { id?: string; windowId?: number; title: string; url?: string; children?: AddressSource[] };
 
 export type AddressSuggestion = {
   title: string;
   value: string;
-} & ({ kind: 'tab'; tabId: string; windowId?: number } | { kind: 'bookmark' | 'history' | 'search' | 'navigation'; tabId?: never });
+} & ({ kind: 'tab'; tabId: string; windowId?: number } | { kind: 'bookmark' | 'history' | 'search' | 'navigation' | 'answer'; tabId?: never });
+
+/** A quick answer row, kept out of getAddressSuggestions so the existing rows keep their positions. */
+export function getAddressAnswer(input: string): AddressSuggestion | null {
+  const answer = quickAnswer(input);
+  // Copied without the separators, so it can be pasted into a sum or a form.
+  return answer ? { title: answer.text, value: answer.text.replaceAll(',', ''), kind: 'answer' } : null;
+}
 
 export function getAddressSuggestions(
   input: string,
