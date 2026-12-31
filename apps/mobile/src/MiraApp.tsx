@@ -634,6 +634,14 @@ function BrowserChrome({
     setAddressValue(currentAddress);
   }, [activeTab?.id, currentAddress]);
 
+  const changeAddress = (value: string) => {
+    setAddressValue(value);
+  };
+
+  const submitAddress = () => {
+    navigate(addressValue);
+  };
+
   // Handle incoming URLs from external apps (when set as default browser)
   useEffect(() => {
     // Get initial URL that launched the app - only handle once
