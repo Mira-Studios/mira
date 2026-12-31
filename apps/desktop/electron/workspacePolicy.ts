@@ -19,6 +19,7 @@ export const WORKSPACE_SETTING_KEYS = [
   'showNewTabSearch',
   'showQuickNavigate',
   'showNewTabBranding',
+  'hiddenElements',
   'disableNewTabIntro',
   'tabStripPosition',
   'verticalTabsAddressBarInTopBar',

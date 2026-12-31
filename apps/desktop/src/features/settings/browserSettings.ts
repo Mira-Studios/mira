@@ -4,6 +4,7 @@ import { WORKSPACE_SETTING_KEYS, workspaceSettings } from '../../../electron/wor
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
+import { normalizeHiddenElements } from '../../../electron/hiddenElementsPolicy';
 import { DEFAULT_HISTORY_RETENTION_DAYS, normalizeHistoryRetentionDays, pruneHistoryEntries } from '../../../electron/historyPolicy';
 import type { HistoryRetentionDays } from '../../../electron/historyPolicy';
 import { normalizeSidebarSections, normalizeSidebarSectionOrder, SIDEBAR_SECTIONS, type SidebarSection, type SidebarSide, type SidebarMode } from '../sidebar/sidebarSettings';
@@ -94,6 +95,7 @@ export type BrowserSettings = {
   quitOnLastWindowClose: boolean;
   openExternalLinksInNewWindow: boolean;
   showNewTabBranding: boolean;
+  hiddenElements: string[];
   disableNewTabIntro: boolean;
   includePrereleaseUpdates: boolean;
   autoUpdateOnLaunch: AutoUpdateMode;
@@ -151,6 +153,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   quitOnLastWindowClose: false,
   openExternalLinksInNewWindow: true,
   showNewTabBranding: false,
+  hiddenElements: [],
   disableNewTabIntro: false,
   includePrereleaseUpdates: false,
   autoUpdateOnLaunch: 'off',
@@ -542,6 +545,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
         ? candidate.openExternalLinksInNewWindow
         : DEFAULT_BROWSER_SETTINGS.openExternalLinksInNewWindow,
     showNewTabBranding: normalizeShowNewTabBranding(candidate.showNewTabBranding),
+    hiddenElements: normalizeHiddenElements(candidate.hiddenElements),
     disableNewTabIntro: normalizeDisableNewTabIntro(candidate.disableNewTabIntro),
     includePrereleaseUpdates: normalizeIncludePrereleaseUpdates(candidate.includePrereleaseUpdates),
     autoUpdateOnLaunch: normalizeAutoUpdateOnLaunch(candidate.autoUpdateOnLaunch),

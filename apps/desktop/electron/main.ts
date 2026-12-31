@@ -58,6 +58,8 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { setupFileEditors } from './fileEditors.ts';
 import { setupBackgroundImages } from './backgroundImages.ts';
 import { setupGitRepositories } from './gitRepositories.ts';
+import { setupHiddenElements } from './hiddenElements.ts';
+import { hiddenElementsSite } from './hiddenElementsPolicy.ts';
 import { configureProfiles, setupProfiles } from './profiles.ts';
 import { WorkspaceStore } from './workspaceStore.ts';
 import { workspaceSettings } from './workspacePolicy.ts';
@@ -4676,6 +4678,7 @@ function setupWindowControlsHandlers() {
         menuItem('Save As', 'save-page-as', { accelerator: 'CommandOrControl+S' }),
         menuItem('Print', 'print', { accelerator: 'CommandOrControl+P' }),
         { type: 'separator' },
+        ...(hiddenElementsSite(pageURL) ? [menuItem('Hide Element…', 'hide-element')] : []),
         menuItem('View Source', 'open-url-in-new-tab', {
           enabled: !!viewSourceUrl && canOpenInNewTab(viewSourceUrl),
           accelerator: 'CommandOrControl+U',
@@ -6078,6 +6081,7 @@ app.whenReady().then(async () => {
   setupPageZoom(getHostWindowForContents, (host) => activeWebContentsByWindow.get(host.id));
   setupSitePermissionHandlers();
   setupUpdateHandlers();
+  setupHiddenElements();
   setupWebviewTabOpenHandler();
   setupAdBlocker();
   setupBlockingSettingsHandlers();

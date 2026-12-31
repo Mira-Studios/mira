@@ -41,6 +41,7 @@ import {
   getSearchUrlFromInput,
 } from '../features/settings/browserSettings';
 import { upgradeTypedAddress } from '../features/security/unsecureSitePolicy';
+import { HiddenOnSite } from '../features/hiddenElements/HiddenElements';
 import { electron } from '../electronBridge';
 import { listHistoryEntries, subscribeHistoryChanges, type HistoryEntry } from '../features/history/clientHistory';
 import { getAddressUrl } from '../features/history/addressInput';
@@ -1099,6 +1100,8 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
             ) : (
               <div className="site-settings-panel-content">
                 {/* Button to open settings */}
+                <HiddenOnSite url={activeUrl ?? ''} />
+                {/* Opens the settings of this site */}
                 <button
                   type="button"
                   className="theme-btn theme-btn-nav site-settings-open-settings-btn"
