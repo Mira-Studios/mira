@@ -1,6 +1,6 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
 import { electron } from '../../electronBridge';
-import { workspaceSettings } from '../../../electron/workspacePolicy';
+import { WORKSPACE_SETTING_KEYS, workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
 import { normalizeBackgroundImageSource } from '../../themes/backgroundImage';
 import { DEFAULT_LAYOUT_ID } from '../layouts/layoutLoader';
@@ -755,6 +755,14 @@ export function saveBrowserSettings(next: Partial<BrowserSettings>): BrowserSett
       const overrides = workspaceSettings(normalized);
       localStorage.setItem(`mira.workspace.settings.v1.${electron.workspaceId}`, JSON.stringify(overrides));
       void electron.ipcRenderer.invoke('workspace-settings-save', overrides).catch(() => undefined);
+      // Other settings apply to the whole profile, so they are saved with the regular ones.
+      const shared = Object.keys(next).filter((key) => !(WORKSPACE_SETTING_KEYS as readonly string[]).includes(key)) as (keyof BrowserSettings)[];
+      if (shared.length) {
+        const stored = JSON.parse(localStorage.getItem(BROWSER_SETTINGS_STORAGE_KEY) || '{}');
+        localStorage.setItem(BROWSER_SETTINGS_STORAGE_KEY, JSON.stringify({
+          ...stored, ...Object.fromEntries(shared.map((key) => [key, normalized[key]])),
+        }));
+      }
     } else localStorage.setItem(BROWSER_SETTINGS_STORAGE_KEY, JSON.stringify(normalized));
   } catch {
     // Ignore storage failures and still return normalized values.
