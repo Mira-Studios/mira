@@ -18,6 +18,7 @@ import {
   consumePendingHttpsUpgradeHttpUrl,
   consumeUnsecureSiteBypassOnce,
   isUnsecureSiteAllowed,
+  isHttpsUpgradeFailure,
   toHttpsUrlFromHttp,
 } from '../security/unsecureSitePolicy';
 
@@ -118,6 +119,7 @@ interface WebviewElement extends HTMLElement {
   didNavigateInPageHandler?: (e: WebviewInPageNavigationEvent) => void;
   didStartLoadingHandler?: () => void;
   didStopLoadingHandler?: () => void;
+  processGoneHandler?: (event: Event) => void;
   didAttachHandler?: () => void;
   didStartNavigationHandler?: (e: WebviewInPageNavigationEvent) => void;
   didRedirectNavigationHandler?: (e: WebviewInPageNavigationEvent) => void;
@@ -177,7 +179,7 @@ interface MainFrameHttpErrorPayload {
 }
 
 interface ExternalErrorState {
-  route: 'errors/external-404' | 'errors/external-network' | 'errors/external-offline' | 'errors/unsecure-site';
+  route: 'errors/external-404' | 'errors/external-network' | 'errors/external-offline' | 'errors/unsecure-site' | 'errors/crash';
   failedUrlComparable: string;
   httpFallbackUrl?: string;
 }
@@ -186,9 +188,6 @@ const RAW_FILE_DARK_STYLE_SCRIPT_ID = 'mira-raw-file-dark-mode-style';
 const WEBVIEW_TRACKED_SRC_ATTR = 'data-mira-tracked-src';
 const WEBVIEW_TAB_ID_ATTR = 'data-mira-tab-id';
 const ERR_INTERNET_DISCONNECTED = -106;
-const ERR_CONNECTION_REFUSED = -102;
-const ERR_CONNECTION_FAILED = -104;
-const ERR_SSL_PROTOCOL_ERROR = -107;
 const DETACHED_TRANSFER_ATTACH_TIMEOUT_MS = 1500;
 
 /**
@@ -202,19 +201,6 @@ function normalizeComparableUrl(url: string): string {
   } catch {
     return trimmed;
   }
-}
-
-function isHttpsUpgradeFailure(event: WebviewDidFailLoadEvent): boolean {
-  if (
-    event.errorCode === ERR_CONNECTION_REFUSED
-    || event.errorCode === ERR_CONNECTION_FAILED
-    || event.errorCode === ERR_SSL_PROTOCOL_ERROR
-  ) {
-    return true;
-  }
-
-  const normalizedDescription = event.errorDescription.trim().toUpperCase();
-  return normalizedDescription.includes('ERR_SSL_');
 }
 
 function getTabIdForWebContentsId(webContentsId: number): string | undefined {
@@ -344,8 +330,11 @@ function applyRawFileDarkModeStyle(webview: WebviewElement, shouldApply: boolean
 function detachWebviewListeners(webview: WebviewElement) {
   if (webview.didStopLoadingHandler) {
     webview.removeEventListener('did-stop-loading', webview.didStopLoadingHandler);
-    webview.removeEventListener('render-process-gone', webview.didStopLoadingHandler);
     delete webview.didStopLoadingHandler;
+  }
+  if (webview.processGoneHandler) {
+    webview.removeEventListener('render-process-gone', webview.processGoneHandler);
+    delete webview.processGoneHandler;
   }
   if (webview.didAttachHandler) {
     webview.removeEventListener('did-attach', webview.didAttachHandler);
@@ -780,6 +769,7 @@ export default function TabView() {
       navigationUrlByTabIdRef.current[tabId] = normalizeComparableUrl(webviewEvent.url);
       webview.setAttribute(WEBVIEW_TRACKED_SRC_ATTR, normalizeComparableUrl(webviewEvent.url));
       clearPendingHttpsUpgradeForTab(tabId);
+      consumePendingHttpsUpgradeHttpUrl(webviewEvent.url);
       clearExternalErrorForTab(tabId);
       void syncNativeHistory(tabId, webview, webviewEvent.url, sameDocument);
       applyRawFileDarkModeStyle(webview, shouldApplyRawFileDarkMode);
@@ -874,6 +864,18 @@ export default function TabView() {
       [tabId]: {
         route,
         failedUrlComparable: failedComparable,
+      },
+    }));
+  });
+
+  const handleProcessGone = React.useEffectEvent((tabId: string, event: Event) => {
+    setTabLoading(tabId, false);
+    if ((event as Event & { details?: { reason?: string } }).details?.reason === 'clean-exit') return;
+    setExternalErrorByTabId((current) => ({
+      ...current,
+      [tabId]: {
+        route: 'errors/crash',
+        failedUrlComparable: normalizeComparableUrl(tabsById.get(tabId)?.url ?? ''),
       },
     }));
   });
@@ -1145,6 +1147,7 @@ export default function TabView() {
       handleDidStartLoading(tabId);
     };
     const didStopLoadingHandler = () => setTabLoading(tabId, false);
+    const processGoneHandler = (event: Event) => handleProcessGone(tabId, event);
     const didAttachHandler = () => {
       restoreTabAudio(tabId);
       restoreNativeHistory(webview);
@@ -1184,6 +1187,7 @@ export default function TabView() {
     ) => void;
     webview.didStartLoadingHandler = didStartLoadingHandler;
     webview.didStopLoadingHandler = didStopLoadingHandler;
+    webview.processGoneHandler = processGoneHandler;
     webview.didAttachHandler = didAttachHandler;
     webview.didStartNavigationHandler = navigationStartedHandler;
     webview.didRedirectNavigationHandler = navigationStartedHandler;
@@ -1204,7 +1208,7 @@ export default function TabView() {
     webview.addEventListener('did-navigate-in-page', didNavigateInPageHandler);
     webview.addEventListener('did-start-loading', didStartLoadingHandler);
     webview.addEventListener('did-stop-loading', didStopLoadingHandler);
-    webview.addEventListener('render-process-gone', didStopLoadingHandler);
+    webview.addEventListener('render-process-gone', processGoneHandler);
     webview.addEventListener('did-attach', didAttachHandler);
     webview.addEventListener('did-start-navigation', navigationStartedHandler);
     webview.addEventListener('did-redirect-navigation', navigationStartedHandler);
@@ -1634,23 +1638,26 @@ export default function TabView() {
     if (params.mediaType === 'image' || !!params.srcURL) {
       const resolvedSrcUrl = resolveContextMenuUrl(params.srcURL, params.pageURL);
       const canOpenImageInNewTab = canOpenInNewTab(resolvedSrcUrl);
+      const isImage = params.mediaType !== 'video' && params.mediaType !== 'audio';
+      const mediaLabel = isImage ? 'Image' : params.mediaType === 'video' ? 'Video' : 'Audio';
       return [
-        item('Open Image in New Tab', () =>
+        item(`Open ${mediaLabel} in New Tab`, () =>
           openInNewTabFromMenu(resolvedSrcUrl, params.pageURL, pageMenuState.tabId), {
           disabled: !canOpenImageInNewTab,
         }),
         item(
-          'Save Image As',
+          `Save ${mediaLabel} As`,
           () => runWebviewContextAction('download-url', { url: resolvedSrcUrl }),
           {
-            disabled: !resolvedSrcUrl,
+            // A stream has no file to save.
+            disabled: !resolvedSrcUrl || (!isImage && resolvedSrcUrl.startsWith('blob:')),
           },
         ),
-        item('Copy Image', () =>
+        ...(isImage ? [item('Copy Image', () =>
           runWebviewContextAction('copy-image-at', { x: params.x, y: params.y }),
-        ),
+        )] : []),
         item(
-          'Copy Image Address',
+          `Copy ${mediaLabel} Address`,
           () => runWebviewContextAction('copy-text', { text: resolvedSrcUrl }),
           {
             disabled: !resolvedSrcUrl,
@@ -1761,7 +1768,7 @@ export default function TabView() {
             }}
           >
             {isEditorUrl(tab.url) ? <FileEditor key={`${tab.url}:${tab.reloadToken}`} tab={tab} active={isVisible} /> : isInternal(tab.url) ? (
-              <div className="internal-page-scroll" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+              <div className="internal-page-scroll" data-active-page={tab.id === activeId || undefined} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 {renderInternal(tab.url, tab.reloadToken)}
               </div>
             ) : (
