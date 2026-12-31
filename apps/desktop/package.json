@@ -22,6 +22,7 @@
     "build:nsis": "vite build && electron-builder --publish never --win nsis",
     "lint": "eslint .",
     "test:youtube-ads": "electron tests/youtubeAdBeta.electron.ts",
+    "test:electron": "node tests/runElectron.ts",
     "test:devtools": "electron tests/devTools.electron.ts",
     "test:file-editors": "electron tests/fileEditors.electron.ts",
     "test:git": "node --test tests/localGit.test.ts",

@@ -1,4 +1,5 @@
 // Run with Electron after `npm run build:renderer`; uses an isolated temporary profile.
+import '../tests/backgroundWindows.electron.ts';
 import {
   app,
   BrowserWindow,

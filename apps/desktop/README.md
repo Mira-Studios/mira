@@ -41,6 +41,13 @@ Run `npm run test:phone --workspace apps/desktop` and the tab prompt integration
 test after building the renderer. The debug test pauses before Bluetooth discovery.
 Verify registration and sign-in on physical phones before releasing.
 
+### Electron tests
+
+Build the renderer, then run `npm run test:electron --workspace apps/desktop` for every
+Electron suite, or add names such as `-- sidebar findInPage` to run some of them. Windows
+stay invisible and never take focus. Set `MIRA_TEST_FOREGROUND=1` to watch a run. The
+`tabDrag` suite enters real fullscreen and needs `npm run dev:react`, so it only runs by name.
+
 ## Building
 
 

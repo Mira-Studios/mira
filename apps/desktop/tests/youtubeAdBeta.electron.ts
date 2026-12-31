@@ -1,5 +1,6 @@
 // Run with node_modules/electron/dist/electron.exe apps/desktop/tests/youtubeAdBeta.electron.ts
 // Unset ELECTRON_RUN_AS_NODE before launching Electron.
+import './backgroundWindows.electron.ts';
 import { app, BrowserWindow, ipcMain, session, webContents } from 'electron';
 import type { WebContents } from 'electron';
 import assert from 'node:assert/strict';
