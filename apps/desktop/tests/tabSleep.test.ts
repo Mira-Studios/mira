@@ -42,3 +42,9 @@ test('an explicit single-tab sleep may sleep an audible tab, but bulk sleeps ski
   assert.deepEqual(selectTabIdsToSleep(tabs, ['music'], { ...guards, skipAudible: false }), ['music']);
   assert.deepEqual(selectTabIdsToSleep(tabs, ['music', 'quiet'], { ...guards, skipAudible: true }), ['quiet']);
 });
+
+test('a tab shown next to the active one stays awake', () => {
+  const pair = (id: string, splitId?: string) => ({ id, isSleeping: false, splitId });
+  const tabs = [pair('active', 'one'), pair('beside', 'one'), pair('other', 'two'), pair('single')];
+  assert.deepEqual(selectTabIdsToSleep(tabs, ['beside', 'other', 'single'], { ...guards, skipAudible: true }), ['other', 'single']);
+});

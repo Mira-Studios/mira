@@ -4,6 +4,8 @@ export type SleepCandidate = {
   editorDirty?: boolean;
   restoreDeferred?: boolean;
   audible?: boolean;
+  /** Shared by two tabs that are shown side by side. */
+  splitId?: string;
 };
 
 export type SleepGuards = {
@@ -30,9 +32,11 @@ export function selectTabIdsToSleep(
   options: SleepGuards & { skipAudible: boolean },
 ): string[] {
   const requested = new Set(requestedIds);
+  const visibleSplitId = tabs.find(tab => tab.id === options.activeId)?.splitId;
   return tabs
     .filter(tab => requested.has(tab.id)
       && !tab.isSleeping
+      && !(visibleSplitId && tab.splitId === visibleSplitId)
       && !(options.skipAudible && tab.audible === true)
       && !isTabSleepProtected(tab, options))
     .map(tab => tab.id);
