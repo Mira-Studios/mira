@@ -82,6 +82,7 @@ export type BrowserSettings = {
   searchEngineShortcutsEnabled: boolean;
   searchEngineShortcutPrefix: string;
   searchEngineShortcutChars: SearchEngineShortcutChars;
+  searchSuggestions: boolean;
   showPerfOverlay: boolean;
   dev: boolean;
   showBookmarkButton: boolean;
@@ -114,6 +115,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   searchEngineShortcutsEnabled: false,
   searchEngineShortcutPrefix: DEFAULT_SEARCH_ENGINE_SHORTCUT_PREFIX,
   searchEngineShortcutChars: DEFAULT_SEARCH_ENGINE_SHORTCUT_CHARS,
+  searchSuggestions: false,
   showPerfOverlay: false,
   dev: true,
   showBookmarkButton: true,
@@ -285,6 +287,7 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     searchEngineShortcutChars: normalizeSearchEngineShortcutChars(
       candidate.searchEngineShortcutChars,
     ),
+    searchSuggestions: normalizeBoolean(candidate.searchSuggestions, DEFAULT_BROWSER_SETTINGS.searchSuggestions),
     showPerfOverlay: normalizeBoolean(candidate.showPerfOverlay, DEFAULT_BROWSER_SETTINGS.showPerfOverlay),
     dev: normalizeBoolean(candidate.dev, DEFAULT_BROWSER_SETTINGS.dev),
     showBookmarkButton: normalizeBoolean(

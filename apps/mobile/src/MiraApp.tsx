@@ -33,6 +33,8 @@ import type { Tab } from './features/tabs/types';
 import { getLayoutById } from './features/layouts/layoutLoader';
 import { getThemeById } from './features/themes/themeLoader';
 import InternalPageRouter from './internal/InternalPageRouter';
+import SuggestionList from './features/search/SuggestionList';
+import { useSearchSuggestions } from './features/search/useSearchSuggestions';
 import {
   ChevronLeft,
   ChevronRight,
@@ -622,11 +624,33 @@ function BrowserChrome({
   const [menuOpen, setMenuOpen] = useState(false);
   const [findSheetOpen, setFindSheetOpen] = useState(false);
   const [findValue, setFindValue] = useState('');
+  const [addressFocused, setAddressFocused] = useState(false);
+  const addressBlurTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const suggestions = useSearchSuggestions(addressValue, addressFocused, activeTab?.isPrivate ?? false);
   const initialUrlHandledRef = useRef(false);
 
   useEffect(() => {
     setAddressValue(activeTab?.url ?? settings.newTabPage);
   }, [activeTab?.url, settings.newTabPage]);
+
+  const changeAddress = (value: string) => {
+    setAddressValue(value);
+    setAddressFocused(true);
+  };
+
+  const submitAddress = () => {
+    navigate(addressValue);
+    setAddressFocused(false);
+  };
+
+  useEffect(() => {
+    setAddressFocused(false);
+  }, [activeTab?.id]);
+
+  const chooseSuggestion = (value: string) => {
+    setAddressFocused(false);
+    navigate(value);
+  };
 
   // Handle incoming URLs from external apps (when set as default browser)
   useEffect(() => {
@@ -657,18 +681,28 @@ function BrowserChrome({
     <SafeAreaView style={styles.page}>
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
       {!activeTab?.url?.startsWith('mira://NewTab') && (
-        <View style={{ padding: theme.metrics.spacing, gap: theme.metrics.spacing }}>
+        <View style={{ padding: theme.metrics.spacing, gap: theme.metrics.spacing, zIndex: 10, elevation: 10 }}>
           <View style={styles.row}>
             <TextInput
               value={addressValue}
-              onChangeText={setAddressValue}
+              onChangeText={changeAddress}
               placeholder="Search or enter address"
               placeholderTextColor={theme.colors.textDim}
               style={[styles.textInput, { flex: 1 }]}
               autoCapitalize="none"
               autoCorrect={false}
-              onSubmitEditing={() => navigate(addressValue)}
+              onSubmitEditing={submitAddress}
+              onFocus={() => {
+                clearTimeout(addressBlurTimerRef.current);
+                setAddressFocused(true);
+              }}
+              onEndEditing={() => {
+                addressBlurTimerRef.current = setTimeout(() => setAddressFocused(false), 200);
+              }}
             />
+          </View>
+          <View style={{ position: 'absolute', top: '100%', left: theme.metrics.spacing, right: theme.metrics.spacing, zIndex: 10, elevation: 10 }}>
+            <SuggestionList theme={theme} rows={addressFocused ? suggestions : []} onChoose={chooseSuggestion} />
           </View>
         </View>
       )}

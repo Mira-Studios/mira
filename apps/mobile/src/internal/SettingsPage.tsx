@@ -489,6 +489,17 @@ export default function SettingsPage({
               theme={theme}
             />
           </SettingRow>
+          <SettingRow
+            theme={theme}
+            label="Show search suggestions"
+            description="Sends what you type to your search engine as you type. Addresses are not sent, and private tabs never send anything."
+          >
+            <SettingsToggle
+              value={settings.searchSuggestions}
+              onValueChange={() => toggle('searchSuggestions')}
+              theme={theme}
+            />
+          </SettingRow>
 
           <SettingRow
             theme={theme}
