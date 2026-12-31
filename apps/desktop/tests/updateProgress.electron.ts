@@ -26,8 +26,10 @@ try {
   await ui.status('Downloading update… 42%', 42);
   assert.equal(await ui.win.webContents.executeJavaScript("document.querySelector('progress').value"), 42);
   assert.equal(await ui.win.webContents.executeJavaScript("document.getElementById('status').textContent"), 'Downloading update… 42%');
-  assert.equal(ui.win.webContents.getLastWebPreferences().sandbox, true);
-  assert.equal(ui.win.webContents.getLastWebPreferences().nodeIntegration, false);
+  // Electron does not document this method.
+  const preferences = (ui.win.webContents as unknown as { getLastWebPreferences(): Electron.WebPreferences }).getLastWebPreferences();
+  assert.equal(preferences.sandbox, true);
+  assert.equal(preferences.nodeIntegration, false);
   ui.win.close();
   assert.equal(ui.win.isDestroyed(), false, 'An active installation keeps its progress window open');
   await ui.status('Installing update…');

@@ -38,7 +38,7 @@ fs.writeFileSync(
   path.join(data, 'site-permissions.json'),
   JSON.stringify({ origins: { '127.0.0.1': { unknown: 'allow' } } }),
 );
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
   MIRA_PROFILE_TEST_CONTROL: root, MIRA_TEST_PAGE_FOCUS: '1',

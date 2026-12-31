@@ -42,7 +42,7 @@ async function until(check: () => boolean | Promise<boolean>, message: string) {
 // Drive renderer gestures deterministically; native window state and IPC remain real.
 async function input(win: BrowserWindow, event: { type: string; x: number; y: number; button?: string; clickCount?: number; modifiers?: string[] }) {
   const type = event.type === 'mouseDown' ? 'pointerdown' : event.type === 'mouseUp' ? 'pointerup' : 'pointermove';
-  const buttons = event.type === 'mouseDown' || event.modifiers?.includes('leftButtonDown') ? 1 : 0;
+  const buttons = event.type === 'mouseDown' || event.modifiers?.includes('leftbuttondown') ? 1 : 0;
   await win.webContents.executeJavaScript(`(() => {
     const target = ${type === 'pointerdown' ? `document.elementFromPoint(${event.x}, ${event.y})` : 'window'};
     const capture = Element.prototype.setPointerCapture;
@@ -135,7 +135,7 @@ async function run() {
     const move = async (x: number, y: number) => {
       const bounds = source.getContentBounds();
       cursor = { x: bounds.x + x, y: bounds.y + y };
-      await input(source, { type: 'mouseMove', x, y, modifiers: ['leftButtonDown'] });
+      await input(source, { type: 'mouseMove', x, y, modifiers: ['leftbuttondown'] });
     };
     await input(source, { type: 'mouseMove', ...rect });
     await delay(50);
@@ -206,7 +206,7 @@ async function run() {
     })()`);
     await input(single, { type: 'mouseDown', ...grab, button: 'left', clickCount: 1 });
     cursor = { x: 400 + grab.x + 100, y: 300 + grab.y + 160 };
-    await input(single, { type: 'mouseMove', x: grab.x + 100, y: grab.y + 160, modifiers: ['leftButtonDown'] });
+    await input(single, { type: 'mouseMove', x: grab.x + 100, y: grab.y + 160, modifiers: ['leftbuttondown'] });
     await until(() => single.getBounds().x === 500 && single.getBounds().y === 460, 'Single-tab window follows the tab');
     assert.equal(BrowserWindow.getAllWindows().length, 2, 'No temporary window for a single tab');
     assert.equal(single.getBounds().width, 800, 'Restored window retains its size');
@@ -235,8 +235,8 @@ async function run() {
     else await input(maximized, { type: 'mouseDown', ...maxGrab, button: 'left', clickCount: 1 });
     await delay(50);
     cursor = { x: 600, y: 400 };
-    if (nativeInput) maximized.webContents.sendInputEvent({ type: 'mouseMove', x: maxGrab.x + 100, y: maxGrab.y + 160, modifiers: ['leftButtonDown'] });
-    else await input(maximized, { type: 'mouseMove', x: maxGrab.x + 100, y: maxGrab.y + 160, modifiers: ['leftButtonDown'] });
+    if (nativeInput) maximized.webContents.sendInputEvent({ type: 'mouseMove', x: maxGrab.x + 100, y: maxGrab.y + 160, modifiers: ['leftbuttondown'] });
+    else await input(maximized, { type: 'mouseMove', x: maxGrab.x + 100, y: maxGrab.y + 160, modifiers: ['leftbuttondown'] });
     await until(() => !maximized.isMaximized() && maximized.getBounds().width <= 900, 'Dragging restores a maximized window to a compact size');
     const restored = maximized.getBounds();
     cursor = { x: cursor.x + 90, y: cursor.y + 60 };
