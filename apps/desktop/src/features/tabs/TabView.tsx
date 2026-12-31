@@ -21,6 +21,7 @@ import {
   isHttpsUpgradeFailure,
   toHttpsUrlFromHttp,
 } from '../security/unsecureSitePolicy';
+import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
 
 interface WebviewNavigationEvent extends Event {
   url: string;
@@ -44,6 +45,8 @@ interface WebviewDidFailLoadEvent extends Event {
 
 interface WebviewPageTitleUpdatedEvent extends Event {
   title: string;
+  /** False when Chromium derived the title from the URL. */
+  explicitSet?: boolean;
 }
 
 interface WebviewPageFaviconUpdatedEvent extends Event {
@@ -771,6 +774,8 @@ export default function TabView() {
       clearPendingHttpsUpgradeForTab(tabId);
       consumePendingHttpsUpgradeHttpUrl(webviewEvent.url);
       clearExternalErrorForTab(tabId);
+      // Record here, not in the history sync, which also runs once the page finishes loading.
+      void addHistoryEntry(webviewEvent.url, webview.getTitle?.() || webviewEvent.url).catch(() => undefined);
       void syncNativeHistory(tabId, webview, webviewEvent.url, sameDocument);
       applyRawFileDarkModeStyle(webview, shouldApplyRawFileDarkMode);
       maybeReturnFromAuthFlow(tabId, webviewEvent.url);
@@ -988,6 +993,10 @@ export default function TabView() {
   const handlePageTitleUpdated = React.useEffectEvent((tabId: string, event: Event) => {
     const webviewEvent = event as WebviewPageTitleUpdatedEvent;
     updateTabMetadata(tabId, { title: webviewEvent.title });
+    if (webviewEvent.explicitSet === false) return;
+    // Tab state can still hold the previous address here, so ask the page itself.
+    const url = webviewMap.current[tabId]?.getURL?.();
+    if (url) updateHistoryEntryTitle(url, webviewEvent.title).catch(() => undefined);
   });
 
   const handlePageFaviconUpdated = React.useEffectEvent(async (tabId: string, event: Event) => {
