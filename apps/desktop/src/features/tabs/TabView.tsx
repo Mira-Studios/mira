@@ -445,12 +445,27 @@ function isInternal(url: string) {
   return url.startsWith('mira://') || isEditorUrl(url);
 }
 
+/** Keeps an error in one of Mira's own pages from taking down the window with every tab in it. */
+class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const CrashPage = pages['errors/crash'];
+    return CrashPage ? <CrashPage /> : null;
+  }
+}
+
 function renderInternal(url: string, reloadToken: number) {
   const routeRawWithParams = url.replace(/^mira:\/\//, '');
   const routeRaw = routeRawWithParams.split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
   const route = routeRaw.toLowerCase();
   const Page = pages[route];
-  if (Page) return <Page key={`${route}-${reloadToken}`} />;
+  if (Page) return <PageErrorBoundary key={`${route}-${reloadToken}`}><Page /></PageErrorBoundary>;
 
   const NotFoundPage = pages['errors/internal-404'] ?? pages['errors/404'] ?? pages['404'];
   if (NotFoundPage) {
@@ -1776,7 +1791,7 @@ export default function TabView() {
               overflow: 'hidden',
             }}
           >
-            {isEditorUrl(tab.url) ? <FileEditor key={`${tab.url}:${tab.reloadToken}`} tab={tab} active={isVisible} /> : isInternal(tab.url) ? (
+            {isEditorUrl(tab.url) ? <PageErrorBoundary key={`${tab.url}:${tab.reloadToken}`}><FileEditor tab={tab} active={isVisible} /></PageErrorBoundary> : isInternal(tab.url) ? (
               <div className="internal-page-scroll" data-active-page={tab.id === activeId || undefined} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
                 {renderInternal(tab.url, tab.reloadToken)}
               </div>
