@@ -370,6 +370,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
     showBookmarkButton: setShowBookmarkButton,
     showProfileMenu: setShowProfileMenu,
     showBookmarksBar: setShowBookmarksBar,
+    cookieMode: setCookieMode,
   });
   const changeHistoryRetention = async (value: string) => {
     const next = normalizeHistoryRetentionDays(value === 'forever' ? value : Number(value));
