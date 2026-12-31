@@ -439,7 +439,10 @@ function MobileWebTab({
 
   return (
     <WebView
-      key={`${tab.id}-${tab.reloadToken}`}
+      key={[
+        tab.id,
+        tab.reloadToken,
+      ].join('-')}
       ref={webViewRef}
       source={{ uri: tab.url }}
       setSupportMultipleWindows
