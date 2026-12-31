@@ -142,10 +142,12 @@ export class HistoryStore {
     });
   }
 
-  clear(): Promise<boolean> {
+  /** Deletes visits since the given moment, or all of them. */
+  clear(since = -Infinity): Promise<boolean> {
     return this.run(async () => {
-      const changed = this.entries.length > 0;
-      this.entries = [];
+      const next = this.entries.filter(entry => entry.visitedAt < since);
+      const changed = next.length !== this.entries.length;
+      this.entries = next;
       await this.persist();
       return changed;
     });

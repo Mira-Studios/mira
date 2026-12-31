@@ -74,6 +74,18 @@ test('loads saved longer retention before pruning and shortening cannot resurrec
   assert.deepEqual((await restarted.list()).map(item => item.id), ['0', '20']);
 });
 
+test('clearing a period keeps older visits, also after a restart', async t => {
+  const { directory, store } = await fixture(t, [entry(0), entry(0.5), entry(3)]);
+  assert.equal(await store.clear(now - DAY), true);
+  assert.deepEqual((await store.list()).map(item => item.id), ['3']);
+  assert.equal(await store.clear(now - DAY), false);
+  const restarted = new HistoryStore(directory);
+  await restarted.load();
+  assert.deepEqual((await restarted.list()).map(item => item.id), ['3']);
+  await store.clear();
+  assert.deepEqual(await store.list(), []);
+});
+
 test('forever survives restart and internal pages are not added by the store', async t => {
   const { directory, store } = await fixture(t);
   await store.setRetention('forever');
