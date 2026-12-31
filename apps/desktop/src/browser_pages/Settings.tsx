@@ -121,6 +121,8 @@ type SetDefaultBrowserResponse = {
 
 type SettingsSectionId = 'general' | 'search' | 'appearance' | 'layout' | 'profiles' | 'workspaces' | 'workspace' | 'privacy-security' | 'app' | 'dev';
 
+type PrivacySecuritySubsection = 'site-permissions' | 'cookies';
+
 function describeSiteData({ cookieCount, storageBytes }: { cookieCount: number; storageBytes: number }): string {
   const units = ['B', 'KB', 'MB', 'GB'];
   let size = storageBytes;
@@ -131,8 +133,6 @@ function describeSiteData({ cookieCount, storageBytes }: { cookieCount: number; 
     storageBytes ? `${size.toFixed(size < 10 && unit ? 1 : 0)} ${units[unit]}` : '',
   ].filter(Boolean).join(', ');
 }
-
-type PrivacySecuritySubsection = 'site-permissions' | 'cookies';
 
 const SETTINGS_SECTION_ICONS = {
   general: Settings2,
