@@ -628,6 +628,14 @@ function BrowserChrome({
     setAddressValue(activeTab?.url ?? settings.newTabPage);
   }, [activeTab?.url, settings.newTabPage]);
 
+  const changeAddress = (value: string) => {
+    setAddressValue(value);
+  };
+
+  const submitAddress = () => {
+    navigate(addressValue);
+  };
+
   // Handle incoming URLs from external apps (when set as default browser)
   useEffect(() => {
     // Get initial URL that launched the app - only handle once
@@ -661,13 +669,13 @@ function BrowserChrome({
           <View style={styles.row}>
             <TextInput
               value={addressValue}
-              onChangeText={setAddressValue}
+              onChangeText={changeAddress}
               placeholder="Search or enter address"
               placeholderTextColor={theme.colors.textDim}
               style={[styles.textInput, { flex: 1 }]}
               autoCapitalize="none"
               autoCorrect={false}
-              onSubmitEditing={() => navigate(addressValue)}
+              onSubmitEditing={submitAddress}
             />
           </View>
         </View>
