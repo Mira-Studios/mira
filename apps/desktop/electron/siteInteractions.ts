@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { phoneRequest, runPhone, type PhoneRequest, type PhoneCredential } from './phonePasskey.ts';
 import { randomUUID } from 'node:crypto';
 import { confirmEditorWindowClose } from './fileEditors.ts';
+import { signInRequest } from './siteSignInPolicy.ts';
 
-type Kind = 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey';
-type Answer = { accepted: boolean; value?: string; credential?: PhoneCredential };
+type Kind = 'alert' | 'confirm' | 'prompt' | 'beforeunload' | 'passkey' | 'sign-in';
+type Answer = { accepted: boolean; value?: string; password?: string; credential?: PhoneCredential };
 const phoneBinary = process.platform !== 'darwin' ? '' : app.isPackaged
   ? join(process.resourcesPath, 'mira-phone-passkey')
   : join(import.meta.dirname, '../native/phone-passkey/target/debug/mira-phone-passkey');
@@ -281,13 +282,33 @@ export function setupSiteInteractions(getWindow: typeof resolveWindow, onBeforeW
       update('Preparing QR code…');
       return true;
     }
-    finish(id, { accepted: data.accepted === true, value: typeof data.value === 'string' ? data.value : undefined });
+    finish(id, {
+      accepted: data.accepted === true,
+      value: typeof data.value === 'string' ? data.value : undefined,
+      password: request.kind === 'sign-in' && typeof data.password === 'string' ? data.password : undefined,
+    });
     return true;
   });
-  app.on('web-contents-created', (_event, contents) => {
-    contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-      if (isMainFrame && !isInPlace) { cancelFor(contents); unloadDecisions.delete(contents.id); }
+  // A page that is still opening is not in getURL() yet.
+  const opening = new WeakMap<WebContents, string>();
+  app.on('login', (event, contents, details, auth, callback) => {
+    event.preventDefault();
+    // Mira's own window loads site icons, which must never ask for a password.
+    const host = contents && !contents.isDestroyed() ? hostFor(contents) : null;
+    const request = host && host.webContents !== contents
+      ? signInRequest(details, auth, [contents.getURL(), opening.get(contents)]) : null;
+    if (!request) { callback(); return; }
+    ask(contents, 'sign-in', request, (answer) => {
+      if (answer.accepted) callback(answer.value ?? '', answer.password ?? '');
+      else callback();
     });
+  });
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('did-start-navigation', (_event, url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) { opening.set(contents, url); cancelFor(contents); unloadDecisions.delete(contents.id); }
+    });
+    contents.on('did-redirect-navigation', (_event, url, _isInPlace, isMainFrame) => { if (isMainFrame) opening.set(contents, url); });
+    contents.on('did-stop-loading', () => opening.delete(contents));
     contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame) cancelFor(contents, true); });
     contents.once('destroyed', () => { cancelFor(contents); unloadDecisions.delete(contents.id); });
     contents.on('render-process-gone', () => cancelFor(contents));
