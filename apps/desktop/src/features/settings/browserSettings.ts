@@ -1,4 +1,5 @@
 import { DEFAULT_THEME_ID } from '../themes/themeLoader';
+import { normalizePinnedSites, normalizeRemovedSites } from '../../../electron/topSites';
 import { electron } from '../../electronBridge';
 import { WORKSPACE_SETTING_KEYS, workspaceSettings } from '../../../electron/workspacePolicy';
 import { normalizeAddressBarPosition, type AddressBarPosition } from './addressBarPlacement';
@@ -72,6 +73,9 @@ export type BrowserSettings = {
   useThemeBackgroundImage: boolean;
   showNewTabSearch: boolean;
   showQuickNavigate: boolean;
+  showMostVisited: boolean;
+  mostVisitedPinned: string[];
+  mostVisitedRemoved: string[];
   backgroundImageFit: 'cover' | 'contain' | 'stretch' | 'original' | 'tile';
   backgroundImagePositionX: number;
   backgroundImagePositionY: number;
@@ -129,6 +133,9 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   useThemeBackgroundImage: false,
   showNewTabSearch: true,
   showQuickNavigate: true,
+  showMostVisited: false,
+  mostVisitedPinned: [],
+  mostVisitedRemoved: [],
   backgroundImageFit: 'cover',
   backgroundImagePositionX: 50,
   backgroundImagePositionY: 50,
@@ -508,6 +515,9 @@ export function normalizeBrowserSettings(value: unknown): BrowserSettings {
     useThemeBackgroundImage: candidate.useThemeBackgroundImage === true,
     showNewTabSearch: candidate.showNewTabSearch !== false,
     showQuickNavigate: candidate.showQuickNavigate !== false,
+    showMostVisited: candidate.showMostVisited === true,
+    mostVisitedPinned: normalizePinnedSites(candidate.mostVisitedPinned),
+    mostVisitedRemoved: normalizeRemovedSites(candidate.mostVisitedRemoved),
     backgroundImageFit: ['cover', 'contain', 'stretch', 'original', 'tile'].includes(candidate.backgroundImageFit ?? '')
       ? candidate.backgroundImageFit! : 'cover',
     backgroundImagePositionX: typeof candidate.backgroundImagePositionX === 'number' && Number.isFinite(candidate.backgroundImagePositionX)

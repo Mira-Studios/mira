@@ -82,8 +82,19 @@
   opacity: 0;
 }
 .quick-navigate-card:hover .quick-navigate-more,
-.quick-navigate-card:focus-within .quick-navigate-more {
+.quick-navigate-card:focus-within .quick-navigate-more,
+.quick-navigate .most-visited-pin.pinned {
   opacity: 1;
+}
+.quick-navigate .most-visited-pin {
+  left: 3px;
+  right: auto;
+}
+.most-visited-letter {
+  border-radius: 50%;
+  background: var(--surfaceBgHover, var(--panelBgHover));
+  font-size: 13px;
+  font-weight: 600;
 }
 .quick-navigate-editor {
   display: flex;
