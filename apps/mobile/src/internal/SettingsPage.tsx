@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   ScrollView,
   Switch as RNSwitch,
   Text,
@@ -22,10 +23,11 @@ import {
   DEFAULT_BROWSER_SETTINGS,
   getSearchEngineShortcuts,
 } from '../features/settings/browserSettings';
+import { clearBrowsingData, type BrowsingDataTypes } from '../features/browsingData/clearBrowsingData';
 import { getAllLayouts } from '../features/layouts/layoutLoader';
 import { getAllThemes } from '../features/themes/themeLoader';
 import { useTabs } from '../features/tabs/TabsProvider';
-import { type MobileTheme, stylesFor } from './shared';
+import { AppButton, type MobileTheme, stylesFor } from './shared';
 
 type SettingsSectionId = 'general' | 'search' | 'appearance' | 'privacy-security' | 'app';
 type SettingsRouteSection = SettingsSectionId | '';
@@ -87,6 +89,61 @@ function SettingsToggle({
       thumbColor={value ? theme.colors.accent : theme.colors.textMuted}
       ios_backgroundColor={theme.colors.border}
     />
+  );
+}
+
+const BROWSING_DATA: { type: keyof BrowsingDataTypes; label: string; description: string }[] = [
+  { type: 'history', label: 'History', description: 'Pages you visited.' },
+  { type: 'siteData', label: 'Cookies and site data', description: 'Signs you out of most websites.' },
+  { type: 'cache', label: 'Cached files', description: 'Websites may load slower the next time.' },
+];
+
+function ClearBrowsingData({ theme }: { theme: MobileTheme }) {
+  const [types, setTypes] = useState<BrowsingDataTypes>({ history: true, siteData: true, cache: true });
+  const [status, setStatus] = useState<'' | 'busy' | 'done' | 'failed'>('');
+  const chosen = BROWSING_DATA.filter(({ type }) => types[type]);
+
+  const clear = () => {
+    setStatus('busy');
+    clearBrowsingData(types).then(() => setStatus('done'), () => setStatus('failed'));
+  };
+
+  return (
+    <>
+      <Text style={{ color: theme.colors.textMuted, fontSize: 13, fontWeight: '600', marginVertical: 8 }}>
+        Clear browsing data
+      </Text>
+      {BROWSING_DATA.map(({ type, label, description }) => (
+        <SettingRow key={type} theme={theme} label={label} description={description}>
+          <SettingsToggle
+            value={types[type]}
+            onValueChange={(value) => {
+              setTypes({ ...types, [type]: value });
+              setStatus('');
+            }}
+            theme={theme}
+          />
+        </SettingRow>
+      ))}
+      {!!chosen.length && status !== 'busy' && (
+        <AppButton
+          theme={theme}
+          label="Clear Data"
+          danger
+          onPress={() =>
+            Alert.alert('Clear browsing data?', `${chosen.map(({ label }) => label).join(', ')}. This cannot be undone.`, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Clear', style: 'destructive', onPress: clear },
+            ])
+          }
+        />
+      )}
+      {!!status && (
+        <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 8 }}>
+          {{ busy: 'Clearing…', done: 'Data cleared.', failed: 'Could not clear all data. Try again.' }[status]}
+        </Text>
+      )}
+    </>
   );
 }
 
@@ -628,6 +685,7 @@ export default function SettingsPage({
               theme={theme}
             />
           </SettingRow>
+          <ClearBrowsingData theme={theme} />
         </SettingsCard>
       </SectionPage>
     );
