@@ -19,5 +19,6 @@ test('a New Tab page that has history is kept', () => {
 test('the configured New Tab page address counts too', () => {
   const custom = 'https://start.example/';
   assert.equal(isEmptyNewTab({ url: 'https://start.example/', history: [custom], historyIndex: 0 }, custom), true);
+  assert.equal(isEmptyNewTab({ url: 'https://example.com/', history: ['https://example.com/'], historyIndex: 0 }, 'example.com'), true);
   assert.equal(isEmptyNewTab({ url: 'https://start.example/', history: [custom], historyIndex: 0 }, newTabPage), false);
 });

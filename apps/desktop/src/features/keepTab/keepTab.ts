@@ -1,11 +1,13 @@
 import type { Tab } from '../tabs/types';
+import { getAddressUrl } from '../history/addressInput.ts';
 
 /**
  * Checks whether a URL points to the configured new-tab experience.
+ * The setting may have been entered without "https://", but tabs always have the full address.
  */
-export function isNewTabUrl(url: string, defaultTabUrl: string): boolean {
+function isNewTabUrl(url: string, defaultTabUrl: string): boolean {
   const normalized = url.trim().toLowerCase();
-  return normalized === 'mira://newtab' || normalized === defaultTabUrl.trim().toLowerCase();
+  return normalized === 'mira://newtab' || normalized === (getAddressUrl(defaultTabUrl) ?? defaultTabUrl).trim().toLowerCase();
 }
 
 /**
