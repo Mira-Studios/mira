@@ -4,6 +4,7 @@ import { reachableBounds, type Bounds } from './windowBounds.ts';
 import { installedUpdateFormat, selectUpdateAsset, downloadUpdate, installUpdate, updateInProgress } from './updateInstaller.ts';
 import { SITE_SETTINGS_PERMISSION_ORDER, sitePermissionLabel, mapPermissionIdsFromDetails, describeSitePermissionRequest, automaticSitePermissionDecision, isSitePermissionId as validSitePermissionId, normalizeSitePermissionOrigin, type SitePermissionId } from './sitePermissionPolicy.ts';
 import { detachedTabBounds, tabDropIndex, type TabDropLayout } from './tabDrag.ts';
+import { compareSemver } from './semver.ts';
 import { HistoryStore } from './historyStore.ts';
 import { GettingStartedStore } from './gettingStartedStore.ts';
 import { GETTING_STARTED_STEPS, guideFinished } from './gettingStartedPolicy.ts';
@@ -1918,42 +1919,6 @@ async function clearPersistedSessionSnapshot(): Promise<void> {
 
 function normalizeSemver(rawVersion: string): string {
   return rawVersion.trim().replace(/^[vV]/, '');
-}
-
-function parseSemverParts(rawVersion: string): {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string | null;
-} | null {
-  const normalized = normalizeSemver(rawVersion);
-  const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/);
-  if (!match) return null;
-
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
-    prerelease: match[4] ?? null,
-  };
-}
-
-function compareSemver(left: string, right: string): number {
-  const a = parseSemverParts(left);
-  const b = parseSemverParts(right);
-  if (!a && !b) return 0;
-  if (!a) return -1;
-  if (!b) return 1;
-
-  if (a.major !== b.major) return a.major > b.major ? 1 : -1;
-  if (a.minor !== b.minor) return a.minor > b.minor ? 1 : -1;
-  if (a.patch !== b.patch) return a.patch > b.patch ? 1 : -1;
-
-  if (!a.prerelease && !b.prerelease) return 0;
-  if (!a.prerelease) return 1;
-  if (!b.prerelease) return -1;
-  if (a.prerelease === b.prerelease) return 0;
-  return a.prerelease > b.prerelease ? 1 : -1;
 }
 
 function pickInstallerAsset(release: GitHubRelease): GitHubReleaseAsset | null {
