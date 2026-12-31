@@ -393,8 +393,7 @@ export function useKeyboardShortcuts({
       }
 
       if (!isPrimaryModifier && !e.altKey && !e.shiftKey && key === 'escape') {
-        e.preventDefault();
-        e.stopPropagation();
+        // Menus, popups and address suggestions also close on Escape, so let it continue.
         stopLoading();
         return;
       }

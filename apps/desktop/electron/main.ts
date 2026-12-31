@@ -2572,7 +2572,8 @@ function setupWebviewTabOpenHandler() {
         && !isAppDevToolsChord
       ) return;
 
-      event.preventDefault();
+      // Pages use Escape for their own dialogs, menus and fullscreen, so also let it through.
+      if (!isStopLoadingKey) event.preventDefault();
 
       if (isNewTabChord) {
         hostWindow.webContents.send('app-shortcut', 'new-tab');
