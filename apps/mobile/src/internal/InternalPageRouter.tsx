@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { allowHttp } from '../features/security/httpAccess';
 import type { BrowserSettings } from '../features/settings/browserSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
 import type { MobileTheme } from './shared';
@@ -97,6 +98,7 @@ export default function InternalPageRouter({
               theme={mobileTheme}
               label="Continue to HTTP (Unsafe)"
               onPress={() => {
+                allowHttp(unsafeUrl);
                 navigate(unsafeUrl, undefined, {
                   skipInputNormalization: true,
                   fromWebView: true,

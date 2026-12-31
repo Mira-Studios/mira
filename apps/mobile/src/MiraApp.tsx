@@ -28,6 +28,7 @@ import {
   SEARCH_ENGINE_OPTIONS,
   type BrowserSettings,
 } from './features/settings/browserSettings';
+import { finishUpgrade, getUnsecureSiteUrl, isHttpAllowed, upgradeToHttps } from './features/security/httpAccess';
 import TabsProvider, { useTabs } from './features/tabs/TabsProvider';
 import type { Tab } from './features/tabs/types';
 import { getLayoutById } from './features/layouts/layoutLoader';
@@ -475,13 +476,12 @@ function MobileWebTab({
 
         // HTTPS-First: Handle HTTP URLs
         if (url.startsWith('http://') && isMainFrame) {
-          // Try to upgrade to HTTPS first
-          const httpsUrl = url.replace(/^http:/i, 'https:');
+          if (isHttpAllowed(url)) return true;
 
           // If this is a link click or redirect from HTTPS page, try HTTPS upgrade
           if (tab.url?.startsWith('https://')) {
             // This is an HTTPS -> HTTP downgrade, try HTTPS first
-            navigate(httpsUrl, tab.id, { skipInputNormalization: true, fromWebView: true });
+            navigate(upgradeToHttps(url), tab.id, { skipInputNormalization: true, fromWebView: true });
             return false;
           }
 
@@ -489,12 +489,12 @@ function MobileWebTab({
           // try HTTPS first anyway (HTTPS-First policy)
           if (navigationType === 'other' || navigationType === 'link') {
             // Navigate to HTTPS version instead
-            navigate(httpsUrl, tab.id, { skipInputNormalization: true, fromWebView: true });
+            navigate(upgradeToHttps(url), tab.id, { skipInputNormalization: true, fromWebView: true });
             return false;
           }
 
           // For form submissions or other navigations, show warning
-          navigate(`mira://errors/unsecure-site?url=${encodeURIComponent(url)}`, tab.id, {
+          navigate(getUnsecureSiteUrl(url), tab.id, {
             skipInputNormalization: true,
             fromWebView: true,
           });
@@ -513,6 +513,11 @@ function MobileWebTab({
           return false;
         }
         return true;
+      }}
+      onLoad={() => finishUpgrade(tab.url)}
+      onError={() => {
+        const httpUrl = finishUpgrade(tab.url);
+        if (httpUrl) navigate(getUnsecureSiteUrl(httpUrl), tab.id, { skipInputNormalization: true, fromWebView: true });
       }}
       onOpenWindow={(event) => {
         newTab(event.nativeEvent.targetUrl || 'about:blank');
