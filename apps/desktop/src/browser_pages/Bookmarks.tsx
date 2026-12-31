@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { getAddressUrl } from '../features/history/addressInput';
 import { useTabs } from '../features/tabs/TabsProvider';
 import type { Bookmark } from '../features/bookmarks/BookmarksProvider';
 import { useBookmarks } from '../features/bookmarks/BookmarksProvider';
@@ -68,7 +69,7 @@ function BookmarkItem({
   const isDropTarget = bookmark.type === 'folder' && dropTargetFolderId === bookmark.id;
 
   const handleSave = () => {
-    onEdit({ ...bookmark, title: editTitle, url: editUrl });
+    onEdit({ ...bookmark, title: editTitle, url: getAddressUrl(editUrl) ?? editUrl });
     setIsEditing(false);
   };
 
@@ -297,6 +298,9 @@ function BookmarkItem({
               <button
                 onClick={(e) => {
                   e.stopPropagation();
+                  // The bookmark may have been changed elsewhere since this row appeared.
+                  setEditTitle(bookmark.title);
+                  setEditUrl(bookmark.url || '');
                   setIsEditing(true);
                 }}
                 className="theme-btn theme-btn-nav"
@@ -701,7 +705,7 @@ export default function Bookmarks() {
     addBookmark({
       title,
       type: 'bookmark',
-      url: newUrl.trim() || undefined,
+      url: getAddressUrl(newUrl) ?? (newUrl.trim() || undefined),
       parentId: selectedParent || undefined,
     });
     setNewTitle('');
