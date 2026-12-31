@@ -21,6 +21,8 @@ type Pending = {
 const pending = new Map<string, Pending>();
 const unloadDecisions = new Map<number, 'allow' | 'stay'>();
 const allowedWindows = new Set<number>();
+/** Pages asked to close by the user, whose questions must not stay hidden in a background tab. */
+const closingPages = new Set<WebContents>();
 const closingWindows = new Map<number, Promise<boolean>>();
 export function hasPendingWindowInteraction(hostId: number): boolean {
   return closingWindows.has(hostId) || [...pending.values()].some(request => request.hostId === hostId);
@@ -65,8 +67,13 @@ function ask(source: WebContents, kind: Kind, data: Record<string, unknown>, rep
   const clientId = typeof data.clientId === 'string' ? data.clientId.slice(0, 100) : undefined;
   let site = 'This page';
   try { site = new URL(typeof data.url === 'string' ? data.url : source.getURL()).hostname || site; } catch { /* Local page. */ }
+  const bringForward = kind === 'beforeunload' ? closingPages.has(source) : data.app === true && typeof data.tabId === 'string';
+  if (bringForward) {
+    if (host.isMinimized()) host.restore();
+    host.show();
+  }
   const payload = {
-    requestId, kind, webContentsId: source.id, site, phoneAvailable: !!phone,
+    bringForward, requestId, kind, webContentsId: source.id, site, phoneAvailable: !!phone,
     message: typeof data.message === 'string' ? data.message.slice(0, 4000) : '',
     defaultValue: typeof data.defaultValue === 'string' ? data.defaultValue.slice(0, 4000) : '',
     intent: data.intent === 'create' ? 'create' : 'get',
@@ -186,6 +193,12 @@ export async function allowContentsClose(contents: WebContents): Promise<boolean
   return true;
 }
 
+/** Checks whether a page can close, showing its tab if it has a question for the user. */
+export async function confirmUserClose(contents: WebContents): Promise<boolean> {
+  closingPages.add(contents);
+  try { return await confirmContentsClose(contents); } finally { closingPages.delete(contents); }
+}
+
 function windowGuests(win: BrowserWindow): WebContents[] {
   return webContents.getAllWebContents().filter((contents) =>
     contents !== win.webContents && !contents.isDestroyed() && hostFor(contents)?.id === win.id);
@@ -199,7 +212,7 @@ export async function confirmWindowClose(win: BrowserWindow, commit = true): Pro
   if (!await confirmEditorWindowClose(win)) return false;
   const guests = windowGuests(win);
   for (const contents of guests) {
-    if (!await confirmContentsClose(contents)) return false;
+    if (!await confirmUserClose(contents)) return false;
     if (win.isDestroyed()) return true;
   }
   if (commit) for (const contents of guests) await allowContentsClose(contents);
