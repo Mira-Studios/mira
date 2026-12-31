@@ -21,6 +21,7 @@ import { type Tab } from './types';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
+import { isAwakeSite } from './awakeSites';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
 import {
   captureTabState,
@@ -784,8 +785,13 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   };
 
   useEffect(() => {
+    let awakeSites = '';
     const syncTabSleepTimeout = () => {
-      setTabSleepAfterMs(getTabSleepAfterMs(getBrowserSettings()));
+      const settings = getBrowserSettings();
+      setTabSleepAfterMs(getTabSleepAfterMs(settings));
+      // A new list restarts the check for tabs that may sleep.
+      if (awakeSites !== settings.awakeSites.join()) setTabs((current) => [...current]);
+      awakeSites = settings.awakeSites.join();
     };
 
     syncTabSleepTimeout();
@@ -2399,6 +2405,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     };
     const sleepInactiveTabs = async () => {
       const now = Date.now();
+      const { awakeSites } = getBrowserSettings();
       setTabs((currentTabs) => {
         let changed = false;
         const nextTabs = currentTabs.map((tab) => {
@@ -2418,7 +2425,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
           if (tab.id === pipSourceTabId || tab.restoreDeferred || tab.editorDirty || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) return tab;
           const shouldSleep = now - tab.lastActiveAt >= tabSleepAfterMs;
-          if (shouldSleep && !tab.isSleeping) {
+          if (shouldSleep && !tab.isSleeping && !isAwakeSite(tab.url, awakeSites)) {
             changed = true;
             // Capture tab state before freezing (async operation)
             const webview = webviewMap.current[tab.id];
@@ -2453,12 +2460,13 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
       const now = Date.now();
       let nextCheckInMs: number | null = null;
+      const { awakeSites } = getBrowserSettings();
 
       for (const tab of tabs) {
         if (tab.id === activeId || tab.id === pipSourceTabId || tab.isSleeping || tab.editorDirty || tab.restoreDeferred || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) continue;
         const remainingMs = Math.max(tab.lastActiveAt + tabSleepAfterMs - now, 0);
         if (nextCheckInMs === null || remainingMs < nextCheckInMs) {
-          nextCheckInMs = remainingMs;
+          if (!isAwakeSite(tab.url, awakeSites)) nextCheckInMs = remainingMs;
         }
       }
 

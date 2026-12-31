@@ -14,6 +14,7 @@ import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
 import { useTabs } from '../features/tabs/TabsProvider';
+import AwakeSitesSetting from '../features/tabs/AwakeSitesSetting';
 import { useDownloads } from '../features/downloads/DownloadProvider';
 import { clearHistoryEntries } from '../features/history/clientHistory';
 import { HISTORY_RETENTION_OPTIONS, normalizeHistoryRetentionDays } from '../../electron/historyPolicy';
@@ -1408,6 +1409,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                     <option value="discard">Discard (save more memory)</option>
                   </select>
                 </div>
+                <AwakeSitesSetting />
               </SettingsGroup>
 
               <SettingsGroup>

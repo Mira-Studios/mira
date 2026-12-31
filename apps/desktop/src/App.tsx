@@ -4,6 +4,7 @@ import { useTabs } from './features/tabs/TabsProvider';
 import TabsProvider from './features/tabs/TabsProvider';
 import TabBar from './features/tabs/TabBar';
 import TabView from './features/tabs/TabView';
+import { AwakeWindowMarker } from './features/tabs/AwakeSitesSetting';
 import AddressBar from './components/AddressBar';
 import BookmarksBar from './components/BookmarksBar';
 import BrowserSidebar from './components/BrowserSidebar';
@@ -528,6 +529,7 @@ function Browser() {
 
       <RestoreTabsPrompt />
       <ProfileEditor />
+      <AwakeWindowMarker />
       <WorkspaceEditor />
       <QuickNavigateEditor />
       <UpdatePrompt
