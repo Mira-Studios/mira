@@ -2152,34 +2152,42 @@ function setupHistoryHandlers() {
   });
 }
 
+function pickDownloadWindow(downloadId: string, sourceContents?: WebContents | null): BrowserWindow | null {
+  const sourceWindowId = downloadWindowById.get(downloadId);
+  const sourceWindow = sourceWindowId ? BrowserWindow.fromId(sourceWindowId) : null;
+  if (sourceWindow && !sourceWindow.isDestroyed()) return sourceWindow;
+
+  const sourceFromContents = sourceContents ? BrowserWindow.fromWebContents(sourceContents) : null;
+  if (sourceFromContents && !sourceFromContents.isDestroyed()) return sourceFromContents;
+
+  const focusedWindow = BrowserWindow.getFocusedWindow();
+  if (focusedWindow && !focusedWindow.isDestroyed()) return focusedWindow;
+
+  const firstAliveWindow = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed()) ?? null;
+  return firstAliveWindow;
+}
+
+function sendDownloadEvent(
+  downloadId: string,
+  channel: string,
+  payload: Record<string, unknown>,
+  sourceContents?: WebContents | null,
+) {
+  const targetWindow = pickDownloadWindow(downloadId, sourceContents);
+  if (!targetWindow) return;
+  targetWindow.webContents.send(channel, payload);
+}
+
+function sendDownloadProgress(downloadId: string, item: DownloadItem) {
+  sendDownloadEvent(downloadId, 'download-progress', {
+    id: downloadId,
+    receivedBytes: item.getReceivedBytes(),
+    totalBytes: item.getTotalBytes(),
+    paused: item.isPaused(),
+  });
+}
+
 function setupDownloadSession(ses: Electron.Session) {
-
-  const pickTargetWindow = (downloadId: string, sourceContents?: WebContents | null): BrowserWindow | null => {
-    const sourceWindowId = downloadWindowById.get(downloadId);
-    const sourceWindow = sourceWindowId ? BrowserWindow.fromId(sourceWindowId) : null;
-    if (sourceWindow && !sourceWindow.isDestroyed()) return sourceWindow;
-
-    const sourceFromContents = sourceContents ? BrowserWindow.fromWebContents(sourceContents) : null;
-    if (sourceFromContents && !sourceFromContents.isDestroyed()) return sourceFromContents;
-
-    const focusedWindow = BrowserWindow.getFocusedWindow();
-    if (focusedWindow && !focusedWindow.isDestroyed()) return focusedWindow;
-
-    const firstAliveWindow = BrowserWindow.getAllWindows().find((win) => !win.isDestroyed()) ?? null;
-    return firstAliveWindow;
-  };
-
-  const sendDownloadEvent = (
-    downloadId: string,
-    channel: string,
-    payload: Record<string, unknown>,
-    sourceContents?: WebContents | null,
-  ) => {
-    const targetWindow = pickTargetWindow(downloadId, sourceContents);
-    if (!targetWindow) return;
-    targetWindow.webContents.send(channel, payload);
-  };
-
   // Every download gets a UUID so the renderer can track it
   ses.on('will-download', (_event, item, webContents) => {
     const downloadId = uuidv4(); // unique id for this download
@@ -2212,14 +2220,11 @@ function setupDownloadSession(ses: Electron.Session) {
         sendDownloadEvent(downloadId, 'download-error', {
           id: downloadId,
           error: 'interrupted',
+          canResume: item.canResume(),
         });
         return;
       }
-      sendDownloadEvent(downloadId, 'download-progress', {
-        id: downloadId,
-        receivedBytes: item.getReceivedBytes(),
-        totalBytes: item.getTotalBytes(),
-      });
+      sendDownloadProgress(downloadId, item);
     });
 
     // Finished
@@ -2256,6 +2261,17 @@ function setupDownloadHandlers() {
     if (!item) return false;
     // Interrupted downloads can be canceled too. The done event cleans up the maps.
     item.cancel();
+    return true;
+  });
+
+  ipcMain.handle('download-set-paused', (_, id: string, paused: unknown) => {
+    const item = downloadMap.get(id);
+    if (!item) return false;
+    if (paused === true) item.pause();
+    // Interrupted downloads continue where they stopped when the server allows it.
+    else if (item.isPaused() || item.canResume()) item.resume();
+    else return false;
+    sendDownloadProgress(id, item);
     return true;
   });
 

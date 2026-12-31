@@ -1,4 +1,5 @@
 import { useDownloads } from '../features/downloads/DownloadProvider';
+import { isActiveDownload, pauseAction } from '../features/downloads/downloadReducer';
 import { useTabs } from '../features/tabs/TabsProvider';
 import { useState, useEffect } from 'react';
 
@@ -7,7 +8,7 @@ interface Props {
 }
 
 export default function DownloadPopup({ onClose }: Props) {
-  const { downloads, cancel, openFolder, openFile } = useDownloads();
+  const { downloads, cancel, setPaused, openFolder, openFile } = useDownloads();
   const { newTab } = useTabs();
   const recent = [...downloads].sort((a, b) => b.startedAt - a.startedAt).slice(0, 5);
   const [openWhenDone, setOpenWhenDone] = useState<Set<string>>(new Set());
@@ -89,7 +90,8 @@ export default function DownloadPopup({ onClose }: Props) {
 
       {recent.map((d) => {
         const progress = d.totalBytes > 0 ? (d.receivedBytes / d.totalBytes) * 100 : 0;
-        const isActive = d.status === 'pending' || d.status === 'in-progress';
+        const isActive = isActiveDownload(d);
+        const pauseLabel = pauseAction(d);
 
         return (
           <div key={`${d.id}-${d.startedAt}`} style={{ marginBottom: 12 }}>
@@ -132,8 +134,8 @@ export default function DownloadPopup({ onClose }: Props) {
 
             <div className="theme-text2" style={{ fontSize: 11, marginTop: 4 }}>
               {d.status === 'pending' && 'Starting...'}
-              {d.status === 'in-progress' &&
-                `${formatFileSize(d.receivedBytes)} / ${d.totalBytes > 0 ? formatFileSize(d.totalBytes) : 'unknown size'}`}
+              {(d.status === 'in-progress' || d.status === 'paused') &&
+                `${d.status === 'paused' ? 'Paused, ' : ''}${formatFileSize(d.receivedBytes)} / ${d.totalBytes > 0 ? formatFileSize(d.totalBytes) : 'unknown size'}`}
               {d.status === 'completed' && `Completed (${formatFileSize(d.totalBytes || d.receivedBytes)})`}
               {d.status === 'error' && `Error: ${d.error ?? 'unknown'}`}
               {d.status === 'canceled' && 'Canceled'}
@@ -157,12 +159,22 @@ export default function DownloadPopup({ onClose }: Props) {
                 </>
               )}
 
+              {pauseLabel && (
+                <button
+                  onClick={() => setPaused(d.id, pauseLabel === 'Pause')}
+                  className="theme-btn theme-btn-nav"
+                  style={{ marginLeft: 8, fontSize: 11, padding: '1px 6px' }}
+                >
+                  {pauseLabel}
+                </button>
+              )}
+
               {isActive && (
                 <>
                   <button
                     onClick={() => toggleOpenWhenDone(d.id)}
                     className={`theme-btn ${openWhenDone.has(d.id) ? 'theme-btn-download' : 'theme-btn-nav'}`}
-                    style={{ marginLeft: 8, fontSize: 11, padding: '1px 6px' }}
+                    style={{ marginLeft: 4, fontSize: 11, padding: '1px 6px' }}
                   >
                     {openWhenDone.has(d.id) ? '✓ Open when done' : 'Open when done'}
                   </button>

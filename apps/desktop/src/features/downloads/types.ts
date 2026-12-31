@@ -2,7 +2,7 @@
 /**
  * Current lifecycle status for a download entry.
  */
-export type DownloadStatus = 'pending' | 'in-progress' | 'completed' | 'error' | 'canceled';
+export type DownloadStatus = 'pending' | 'in-progress' | 'paused' | 'completed' | 'error' | 'canceled';
 
 /**
  * Download metadata mirrored from the Electron main process.
@@ -18,4 +18,5 @@ export interface DownloadItem {
   endedAt?: number; // timestamp ms (optional)
   savePath?: string; // filled when completed
   error?: string; // filled on failure
+  canResume?: boolean; // interrupted, but the server lets it continue
 }

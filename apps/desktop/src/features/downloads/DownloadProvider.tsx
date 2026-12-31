@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useReducer } from 'react';
 import { electron } from '../../electronBridge';
 import type { DownloadItem } from './types';
-import { downloadReducer } from './downloadReducer';
+import { downloadReducer, isActiveDownload } from './downloadReducer';
 
 type IpcRendererEvent = unknown;
 
@@ -16,6 +16,7 @@ interface DownloadProgressPayload {
   id: string;
   receivedBytes: number;
   totalBytes: number;
+  paused?: boolean;
 }
 
 interface DownloadDonePayload {
@@ -26,11 +27,13 @@ interface DownloadDonePayload {
 interface DownloadErrorPayload {
   id: string;
   error: string;
+  canResume?: boolean;
 }
 
 const DownloadContext = createContext<{
   downloads: DownloadItem[];
   cancel: (id: string) => void;
+  setPaused: (id: string, paused: boolean) => void;
   clear: () => void;
   openFolder: (path: string) => void;
   openFile: (path: string) => void;
@@ -99,9 +102,14 @@ export default function DownloadProvider({ children }: { children: React.ReactNo
     dispatch({ type: 'CANCEL', payload: { id } });
   };
 
+  // The main process reports the new state, so the list never shows a pause that failed.
+  const setPaused = (id: string, paused: boolean) => {
+    void electron?.ipcRenderer?.invoke('download-set-paused', id, paused).catch(() => undefined);
+  };
+
   const clear = () => {
     for (const item of downloads) {
-      if (item.status === 'pending' || item.status === 'in-progress') {
+      if (isActiveDownload(item) || item.canResume) {
         electron?.ipcRenderer?.invoke('download-cancel', item.id).catch(() => undefined);
       }
     }
@@ -117,7 +125,7 @@ export default function DownloadProvider({ children }: { children: React.ReactNo
   };
 
   return (
-    <DownloadContext.Provider value={{ downloads, cancel, clear, openFolder, openFile }}>
+    <DownloadContext.Provider value={{ downloads, cancel, setPaused, clear, openFolder, openFile }}>
       {children}
     </DownloadContext.Provider>
   );

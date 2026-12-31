@@ -1,4 +1,5 @@
 import { useDownloads } from '../features/downloads/DownloadProvider';
+import { isActiveDownload, pauseAction } from '../features/downloads/downloadReducer';
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
@@ -24,7 +25,7 @@ function formatDuration(start?: number, end?: number): string {
 }
 
 export default function Downloads() {
-  const { downloads, cancel, openFolder } = useDownloads();
+  const { downloads, cancel, setPaused, openFolder } = useDownloads();
   const items = [...downloads].sort((a, b) => b.startedAt - a.startedAt);
 
   return (
@@ -35,7 +36,8 @@ export default function Downloads() {
       {items.map((d) => {
         const progress =
           d.totalBytes > 0 ? Math.min((d.receivedBytes / d.totalBytes) * 100, 100) : 0;
-        const isActive = d.status === 'pending' || d.status === 'in-progress';
+        const isActive = isActiveDownload(d);
+        const pauseLabel = pauseAction(d);
         const sourceHost = (() => {
           try {
             return new URL(d.url).host;
@@ -145,6 +147,16 @@ export default function Downloads() {
                   }}
                 >
                   Show in folder
+                </button>
+              )}
+
+              {pauseLabel && (
+                <button
+                  onClick={() => setPaused(d.id, pauseLabel === 'Pause')}
+                  className="theme-btn theme-btn-nav"
+                  style={{ padding: '4px 8px' }}
+                >
+                  {pauseLabel}
                 </button>
               )}
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { downloadReducer } from '../src/features/downloads/downloadReducer.ts';
+import { downloadReducer, isActiveDownload, pauseAction } from '../src/features/downloads/downloadReducer.ts';
 import type { DownloadItem } from '../src/features/downloads/types.ts';
 
 const item: DownloadItem = {
@@ -21,4 +21,21 @@ test('progress after an interruption clears the error', () => {
   assert.equal(failed[0].error, 'interrupted');
   const [resumed] = downloadReducer(failed, { type: 'PROGRESS', payload: { id: 'a', receivedBytes: 5, totalBytes: 10 } });
   assert.deepEqual([resumed.status, resumed.receivedBytes, resumed.error, resumed.endedAt], ['in-progress', 5, undefined, undefined]);
+});
+
+test('pause and resume follow what the main process reports', () => {
+  const progress = (paused: boolean) =>
+    downloadReducer([item], { type: 'PROGRESS', payload: { id: 'a', receivedBytes: 5, totalBytes: 10, paused } })[0];
+  assert.deepEqual([progress(true).status, pauseAction(progress(true)), isActiveDownload(progress(true))], ['paused', 'Resume', true]);
+  assert.deepEqual([progress(false).status, pauseAction(progress(false))], ['in-progress', 'Pause']);
+});
+
+test('only interrupted downloads the server can continue offer Resume', () => {
+  const failed = (canResume: boolean) =>
+    downloadReducer([item], { type: 'ERROR', payload: { id: 'a', error: 'interrupted', canResume } });
+  assert.equal(pauseAction(failed(true)[0]), 'Resume');
+  assert.equal(pauseAction(failed(false)[0]), null);
+  const [resumed] = downloadReducer(failed(true), { type: 'PROGRESS', payload: { id: 'a', receivedBytes: 6, totalBytes: 10 } });
+  assert.deepEqual([resumed.status, resumed.canResume], ['in-progress', undefined]);
+  assert.equal(pauseAction({ ...item, status: 'completed' }), null);
 });
