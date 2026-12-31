@@ -635,10 +635,12 @@ function BrowserChrome({
   }, [activeTab?.id, currentAddress]);
 
   const changeAddress = (value: string) => {
+    typingInTabRef.current = activeTab?.id ?? null;
     setAddressValue(value);
   };
 
   const submitAddress = () => {
+    typingInTabRef.current = null;
     navigate(addressValue);
   };
 
@@ -675,10 +677,7 @@ function BrowserChrome({
           <View style={styles.row}>
             <TextInput
               value={addressValue}
-              onChangeText={(value) => {
-                typingInTabRef.current = activeTab?.id ?? null;
-                setAddressValue(value);
-              }}
+              onChangeText={changeAddress}
               onBlur={() => {
                 if (!typingInTabRef.current) return;
                 typingInTabRef.current = null;
@@ -689,10 +688,7 @@ function BrowserChrome({
               style={[styles.textInput, { flex: 1 }]}
               autoCapitalize="none"
               autoCorrect={false}
-              onSubmitEditing={() => {
-                typingInTabRef.current = null;
-                navigate(addressValue);
-              }}
+              onSubmitEditing={submitAddress}
             />
           </View>
         </View>
