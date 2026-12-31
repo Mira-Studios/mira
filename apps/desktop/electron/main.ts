@@ -46,6 +46,7 @@ import { WEB_APP_TITLEBAR_HEIGHT } from './webAppPolicy.ts';
 import { setupWindowSuspension, revealRestoredWindow } from './windowSuspension.ts';
 import { normalizeWindowSuspensionSettings, type MinimizedWindowLifecycle } from './minimizedWindowLifecycle.ts';
 import { areWindowContentsIdle, hasWindowDownloads } from './windowSuspensionSafety.ts';
+import { setupSecureDns } from './secureDns.ts';
 import { setupWindowSuspensionFrames } from './windowSuspensionFrames.ts';
 import { applyYoutubeAdBeta, registerYoutubeAdPreload, setupYoutubeAdBlockingSettings } from './youtubeAdBlocking.ts';
 import {
@@ -6034,6 +6035,7 @@ app.whenReady().then(async () => {
 
   // Best-effort registration for the custom mira:// protocol so OS deep links open in Mira.
   setAsDefaultForProtocol('mira');
+  setupSecureDns();
 
   await historyStore.load().catch((error) => {
     logDebug('history', 'load-error', { message: error instanceof Error ? error.message : String(error) });

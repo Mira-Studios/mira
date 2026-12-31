@@ -10,6 +10,7 @@ import NewTabAppearanceSettings from './NewTabAppearanceSettings';
 import ProfileSettings from './ProfileSettings';
 import SidebarSettings from './SidebarSettings';
 import Workspaces from './Workspaces';
+import SecureDnsSettings from '../features/security/SecureDnsSettings';
 import { WorkspaceMenuSetting } from '../components/WorkspaceMenu';
 import WorkspaceDetails from './WorkspaceDetails';
 import PictureInPictureSettings from '../components/PictureInPictureSettings';
@@ -2075,6 +2076,7 @@ function SettingsContent({ workspaceMode }: { workspaceMode: boolean }) {
                       </button>
                     </div>
                   </SettingsGroup>
+                  {!electron?.isPrivate && !workspaceMode && <SecureDnsSettings />}
                 </>
               )}
 
