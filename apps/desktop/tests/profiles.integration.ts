@@ -45,7 +45,7 @@ fs.writeFileSync(
   }),
 );
 const electron = createRequire(import.meta.url)('electron') as string;
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
   MIRA_PROFILE_TEST_CONTROL: directory,

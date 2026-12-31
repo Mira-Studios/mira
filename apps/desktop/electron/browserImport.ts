@@ -110,7 +110,9 @@ export function setupBrowserImport(options: { eligible: (sender: WebContents) =>
         for (const item of prepared) {
           const key = JSON.stringify([item.source.directory, bookmarks, history]);
           try {
+            // Importing twice reuses the profile, unless it was removed since.
             let profile = created.get(key);
+            if (profile && !options.profiles.read().profiles.some(({ id, removalToken }) => id === profile?.id && !removalToken)) profile = undefined;
             if (!profile) {
               const imported = createImportedProfile(options.profiles, item.label, item.data, avatarImages.get(item.source.directory));
               profile = { ...imported.profile, sourceId: item.id, bookmarkCount: imported.bookmarkCount, historyCount: imported.historyCount };

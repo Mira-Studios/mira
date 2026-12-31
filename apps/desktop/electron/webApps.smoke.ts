@@ -1,4 +1,5 @@
 // Run with Electron after `npm run build:renderer`; uses an isolated temporary profile.
+import '../tests/backgroundWindows.electron.ts';
 import {
   app,
   BrowserWindow,
@@ -70,6 +71,8 @@ const server = http.createServer((request, response) => {
         icons: [{ src: '/icon.png', sizes: '192x192' }],
       }),
     );
+  } else if (request.url === '/slow.png') {
+    // Never answers, like a server that is out of reach.
   } else if (request.url === '/icon.png') {
     response.setHeader('Content-Type', 'image/png');
     const bitmap = Buffer.alloc(256 * 256 * 4);
@@ -187,7 +190,14 @@ async function run() {
           args: '--unrelated',
         }),
       );
+    } else {
+      await fs.mkdir(path.join(profile, 'web-apps'), { recursive: true });
+      await fs.writeFile(
+        path.join(profile, 'web-apps/apps.json'),
+        JSON.stringify([{ ...legacy, iconUrl: `${base}/slow.png` }]),
+      );
     }
+    const setupStarted = Date.now();
     await setupWebApps({
       getHost,
       isPrivate: (contents) => privateShells.has(getHost(contents)?.id ?? -1),
@@ -197,6 +207,7 @@ async function run() {
         void win.loadFile(path.join(directory, '../dist/index.html'), { query: { webApp: '1' } });
       },
     });
+    assert.ok(Date.now() - setupStarted < 3000, 'startup does not wait for app icons');
     const makeShell = async (isPrivate = false, fullRenderer = false) => {
       const win = new BrowserWindow({
         show: false,
@@ -234,14 +245,17 @@ async function run() {
     };
     const { win: browser, guest } = await makeShell(false, true);
     if (process.platform === 'win32') {
-      const migrated = (await shellInvoke(browser, 'web-app-list'))[0] as InstalledWebApp;
+      const migrated = await waitFor(async () => {
+        const [item] = (await shellInvoke(browser, 'web-app-list')) as InstalledWebApp[];
+        return item?.launcherName ? item : null;
+      }, 'launcher migration');
       assert.equal(migrated.launcherName, 'Older Notes (127.0.0.1)');
-      assert.equal(
-        await fs.access(legacyPath).then(
-          () => true,
-          () => false,
-        ),
-        false,
+      await waitFor(
+        () =>
+          fs.access(legacyPath).then(
+            () => false,
+            () => true,
+          ),
         'legacy ID suffix should be removed',
       );
       assert.equal(
@@ -249,7 +263,12 @@ async function run() {
         '--unrelated',
         'preserve unrelated shortcuts',
       );
-      assert.equal((await shellInvoke(browser, 'web-app-uninstall', migrated.id)).ok, true);
+      await waitFor(
+        async () => (await shellInvoke(browser, 'web-app-uninstall', migrated.id)).ok,
+        'legacy app removal',
+      );
+    } else {
+      assert.equal((await shellInvoke(browser, 'web-app-uninstall', legacy.id)).ok, true);
     }
     const state = await waitFor(async () => {
       const value = (await shellInvoke(browser, 'web-app-get-state', guest.id)) as WebAppState;
