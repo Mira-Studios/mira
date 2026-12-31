@@ -6,6 +6,7 @@ import {
   sitePermissionLabel,
   describeSitePermissionRequest,
   isSitePermissionId,
+  normalizeSitePermissionOrigin,
 } from '../electron/sitePermissionPolicy.ts';
 
 test('persistent storage is distinct from cross-site cookies and silent for first-party pages', () => {
@@ -68,4 +69,17 @@ test('unmapped permissions keep their identity and can appear in saved settings'
   assert.match(describeSitePermissionRequest([first]), /local-fonts/);
   assert.equal(sitePermissionLabel(first), 'Browser permission: local-fonts');
   assert.deepEqual(mapPermissionIdsFromDetails('mediaKeySystem', {}), ['protected-media']);
+});
+
+test('site keys survive being normalized again and keep IPv6 hosts apart', () => {
+  for (const [input, expected] of [
+    ['https://Example.com/path', 'example.com'], ['example.com', 'example.com'],
+    ['localhost:3000', 'localhost'], ['https://[::1]:8443/', '[::1]'], ['http://[2001:db8::1]/', '[2001:db8::1]'],
+  ]) {
+    const key = normalizeSitePermissionOrigin(input);
+    assert.equal(key, expected);
+    assert.equal(normalizeSitePermissionOrigin(key!), expected);
+  }
+  for (const input of ['', '  ', 'mira://Settings', 'file:///tmp/a.html', 'about:blank'])
+    assert.equal(normalizeSitePermissionOrigin(input), null, input);
 });
