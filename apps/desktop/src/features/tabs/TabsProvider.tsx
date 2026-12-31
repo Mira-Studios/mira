@@ -40,7 +40,7 @@ type FindInPageOptions = {
   matchCase?: boolean;
 };
 
-type ScrollPageCommand = 'page-down' | 'page-up' | 'top' | 'bottom';
+type ScrollPageCommand = 'page-down' | 'page-up' | 'line-down' | 'line-up' | 'top' | 'bottom';
 
 type FindInPageMatchState = {
   activeMatchOrdinal: number;
@@ -2369,6 +2369,12 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     case 'page-up':
       window.scrollBy({ top: -pageStep, left: 0, behavior: 'auto' });
       break;
+    case 'line-down':
+      window.scrollBy({ top: 60, left: 0, behavior: 'auto' });
+      break;
+    case 'line-up':
+      window.scrollBy({ top: -60, left: 0, behavior: 'auto' });
+      break;
     case 'top':
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       break;
@@ -2383,21 +2389,14 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         return;
       }
 
-      const pageStep = Math.max(window.innerHeight * 0.9, 120);
-      if (command === 'page-down') {
-        window.scrollBy({ top: pageStep, left: 0, behavior: 'auto' });
-        return;
-      }
-      if (command === 'page-up') {
-        window.scrollBy({ top: -pageStep, left: 0, behavior: 'auto' });
-        return;
-      }
-      if (command === 'top') {
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-        return;
-      }
-      if (command === 'bottom') {
-        window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: 'auto' });
+      // Built-in pages scroll inside their own container, not the window.
+      const page = document.querySelector<HTMLElement>('.internal-page-scroll[data-active-page]');
+      if (!page) return;
+      if (command === 'top') page.scrollTop = 0;
+      else if (command === 'bottom') page.scrollTop = page.scrollHeight;
+      else {
+        const step = command.startsWith('line') ? 60 : Math.max(page.clientHeight * 0.9, 120);
+        page.scrollTop += command.endsWith('down') ? step : -step;
       }
     },
     [activeId],
