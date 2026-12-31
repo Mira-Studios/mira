@@ -60,11 +60,12 @@ test('reads Firefox places bookmarks and history', async () => {
   const db = new DatabaseSync(path.join(directory, 'places.sqlite'));
   db.exec(`CREATE TABLE moz_places (id INTEGER,url TEXT,title TEXT,last_visit_date INTEGER,hidden INTEGER);
     CREATE TABLE moz_bookmarks (id INTEGER,parent INTEGER,type INTEGER,title TEXT,guid TEXT,fk INTEGER,position INTEGER);
-    INSERT INTO moz_bookmarks VALUES (1,0,2,'','root________',NULL,0),(2,1,2,'Toolbar','toolbar_____',NULL,0),(3,2,1,'Example','example_____',1,0);`);
+    INSERT INTO moz_bookmarks VALUES (1,0,2,'','root________',NULL,0),(2,1,2,'Toolbar','toolbar_____',NULL,0),(3,2,1,'Example','example_____',1,2),
+      (4,1,2,'tags','tags________',NULL,1),(5,4,2,'reading','tag_________',NULL,0),(6,5,1,NULL,'tagged______',1,0);`);
   db.prepare('INSERT INTO moz_places VALUES (1,?,?,?,0)').run('https://example.org', 'Example', Date.now() * 1000);
   db.close();
   const result = await readBrowserSource({ directory, firefox: true, browser: 'Firefox', name: 'Default', bookmarks: true, history: true }, { bookmarks: true, history: true });
-  assert.equal(result.bookmarks[0].children?.[0].url, 'https://example.org/');
+  assert.deepEqual(result.bookmarks, [{ type: 'folder', title: 'Toolbar', children: [{ type: 'bookmark', title: 'Example', url: 'https://example.org/' }] }]);
   assert.equal(result.history.length, 1);
 });
 test('merging sources deduplicates URLs across existing folders and imported profiles', () => {
