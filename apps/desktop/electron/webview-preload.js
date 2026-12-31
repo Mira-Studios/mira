@@ -15,6 +15,21 @@ if (process.isMainFrame) {
   }, { once: true });
 }
 
+if (process.isMainFrame) {
+  let blocked = new Set();
+  ipcRenderer.on('mira-content-blocked', (_event, url) => {
+    if (!blocked.size) requestAnimationFrame(() => {
+      const urls = blocked;
+      blocked = new Set();
+      for (const element of document.querySelectorAll('iframe[src], img[src]')) {
+        if (urls.has(element.src) || urls.has(element.currentSrc))
+          element.style.setProperty('display', 'none', 'important');
+      }
+    });
+    blocked.add(url);
+  });
+}
+
 if (process.argv.includes('--mira-web-app')) {
   contextBridge.executeInMainWorld({ func: () => {
     const matchMedia = window.matchMedia.bind(window);

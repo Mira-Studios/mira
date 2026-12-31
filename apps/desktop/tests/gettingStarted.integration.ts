@@ -38,7 +38,7 @@ fs.writeFileSync(
   path.join(data, 'site-permissions.json'),
   JSON.stringify({ origins: { '127.0.0.1': { unknown: 'allow' } } }),
 );
-const environment = {
+const environment: NodeJS.ProcessEnv = {
   ...process.env,
   MIRA_TEST_USER_DATA_DIR: data,
   MIRA_PROFILE_TEST_CONTROL: root,
@@ -147,7 +147,9 @@ try {
   }
   const choose = async (file: string) => {
     await command('picture', { file });
-    await evaluate(`(document.querySelector('.browser-import-page .getting-started-folder') || document.querySelector('.getting-started-folder')).click();true`);
+    const button = `(document.querySelector('.browser-import-page .getting-started-folder') || document.querySelector('.getting-started-folder'))`;
+    await until(async () => await evaluate<boolean>(`${button}?.disabled === false`), 'Browser detection finishes');
+    await evaluate(`${button}.click();true`);
     await until(async () => await evaluate<boolean>(`Array.from((document.querySelector('.browser-import-page') || document).querySelectorAll('.getting-started-profile strong')).some(item=>item.textContent===${JSON.stringify(path.basename(file))})`), 'Custom profile selected');
   };
   await choose(source); await choose(source2);
@@ -212,7 +214,12 @@ try {
   await until(async () => await evaluate<boolean>(`!!document.querySelector('.getting-started-layout')`), 'Reload resumes layout progress');
   await atLayout('bookmarks');
   assert.equal(await evaluate<string>(`document.querySelector('input[name="setup-bookmarks"]:checked').value`), 'sidebar', 'Saved layout survives reload');
-  for (let i = 0; i < 10 && await evaluate<boolean>(`!!document.querySelector('.getting-started-layout')`); i++) await footerButton('Continue');
+  // Check and click together: the last layout page can close in between.
+  for (let i = 0; i < 10 && await evaluate<boolean>(`(() => {
+    if (!document.querySelector('.getting-started-layout')) return false;
+    Array.from(document.querySelectorAll('.getting-started-footer button')).find(button => button.textContent === 'Continue')?.click();
+    return true;
+  })()`); i++);
   await until(async () => await evaluate<boolean>(`document.querySelector('.getting-started h1')?.textContent==='Make Mira your default'`), 'Default browser follows layout');
   await footerButton('Back');
   await until(async () => await evaluate<boolean>(`!!document.querySelector('.getting-started-layout')`), 'Default browser can go back to layout');
