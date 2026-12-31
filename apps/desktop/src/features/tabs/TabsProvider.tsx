@@ -2,7 +2,7 @@ import { normalizeTabGroup, orderGroupedTabs, moveTabGroup as moveGroupTabs, rem
 import { promptDialog } from '../../components/appDialogs';
 import { usePendingTabPrompts } from './usePendingTabPrompts';
 import { promptMatchesTab } from './tabPromptScope';
-import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef } from 'react';
+import { createContext, useContext, useState, useReducer, useCallback, useEffect, useRef, useEffectEvent } from 'react';
 import { electron } from '../../electronBridge';
 import type { DevToolsDockState } from '../../../electron/devTools';
 import { 
@@ -12,13 +12,14 @@ import {
   getTabSleepAfterMs,
   type StartupRestoreBehavior,
 } from '../settings/browserSettings';
+import { getAddressUrl } from '../history/addressInput';
 import { addHistoryEntry, updateHistoryEntryTitle } from '../history/clientHistory';
 import { useBookmarks } from '../bookmarks/BookmarksProvider';
+import { findBookmarkByUrl } from '../bookmarks/bookmarkTree';
 import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
-import { isNewTabUrl } from '../keepTab/keepTab';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
 import {
@@ -40,7 +41,7 @@ type FindInPageOptions = {
   matchCase?: boolean;
 };
 
-type ScrollPageCommand = 'page-down' | 'page-up' | 'top' | 'bottom';
+type ScrollPageCommand = 'page-down' | 'page-up' | 'line-down' | 'line-up' | 'top' | 'bottom';
 
 type FindInPageMatchState = {
   activeMatchOrdinal: number;
@@ -226,8 +227,17 @@ const MAX_RECENTLY_CLOSED_TABS = 25;
 const REOPEN_CLOSED_TAB_DEDUPE_WINDOW_MS = 400;
 const IPC_OPEN_TAB_ACTIVATE_DELAY_MS = 110;
 
-function createInitialTab(url: string): Tab {
+/**
+ * Checks whether a URL points to the configured new-tab experience.
+ */
+function isNewTabUrl(url: string, defaultTabUrl: string): boolean {
+  const normalized = url.trim().toLowerCase();
+  return normalized === 'mira://newtab' || normalized === normalizeTabNavigationUrl(defaultTabUrl).toLowerCase();
+}
+
+function createInitialTab(address: string): Tab {
   const now = Date.now();
+  const url = normalizeTabNavigationUrl(address);
   return {
     id: crypto.randomUUID(),
     url,
@@ -271,6 +281,12 @@ function isMailtoNavigationUrl(url: string): boolean {
 function normalizeTabNavigationUrl(url: string): string {
   const trimmed = url.trim();
   if (!trimmed) return '';
+
+  // Bookmarks and the new tab page may have been entered without "https://".
+  if (/^(localhost|[^:/?#\s]+\.[^:/?#\s]+)(:\d|[/?#]|$)/i.test(trimmed)) {
+    const address = getAddressUrl(trimmed);
+    if (address) return address;
+  }
 
   try {
     const parsed = new URL(trimmed);
@@ -1425,19 +1441,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       return;
     }
     
-    // Check if already bookmarked using the context's bookmarks
-    const isBookmarked = bookmarks.some((bookmark) => 
-      bookmark.type === 'bookmark' && bookmark.url === activeTab.url
-    );
-    
-    if (isBookmarked) {
-      // Remove bookmark
-      const existingBookmark = bookmarks.find((bookmark) => 
-        bookmark.type === 'bookmark' && bookmark.url === activeTab.url
-      );
-      if (existingBookmark) {
-        deleteBookmark(existingBookmark.id);
-      }
+    const existingBookmark = findBookmarkByUrl(bookmarks, activeTab.url);
+    if (existingBookmark) {
+      void deleteBookmark(existingBookmark.id);
     } else {
       // Add bookmark using context method
       addBookmark({
@@ -1449,22 +1455,13 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   };
 
   const bookmarkAllTabs = () => {
-    tabs.forEach(tab => {
-      if (tab.url && !tab.url.startsWith('mira://errors/')) {
-        // Check if already bookmarked
-        const isBookmarked = bookmarks.some((bookmark) => 
-          bookmark.type === 'bookmark' && bookmark.url === tab.url
-        );
-        
-        if (!isBookmarked) {
-          addBookmark({
-            title: tab.title || tab.url,
-            type: 'bookmark',
-            url: tab.url,
-          });
-        }
-      }
-    });
+    const added = new Set<string>();
+    for (const tab of tabs) {
+      if (!tab.url || tab.url.startsWith('mira://errors/') || added.has(tab.url)
+        || findBookmarkByUrl(bookmarks, tab.url)) continue;
+      added.add(tab.url);
+      addBookmark({ title: tab.title || tab.url, type: 'bookmark', url: tab.url });
+    }
   };
 
   const closeWindow = useCallback(async () => {
@@ -1514,6 +1511,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     setRecentlyClosed(entries);
   }, []);
 
+  /** The tab shown because it has a question before closing, and the tab to return to. */
+  const closeQuestionRef = useRef<{ tabId: string; returnTo: string } | null>(null);
   const finalizeTabClose = useCallback((id: string) => {
     const currentTabs = tabsRef.current;
     if (!currentTabs.some(tab => tab.id === id)) return;
@@ -1538,7 +1537,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       const closingIndex = existingTabs.findIndex((tab) => tab.id === id);
       const nextIndex =
         closingIndex >= 0 ? Math.min(closingIndex, next.length - 1) : next.length - 1;
-      const nextActive = next[nextIndex];
+      const question = closeQuestionRef.current;
+      const nextActive = next.find((tab) => question?.tabId === id && tab.id === question.returnTo) ?? next[nextIndex];
       if (!nextActive) return next;
       const nextActiveId = nextActive.id;
       const now = Date.now();
@@ -1550,6 +1550,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
   }, [clearTabRuntimeState, closeWindow, rememberRecentlyClosedTabs]);
 
   const closeTab = useCallback(async (id: string): Promise<boolean> => {
+    closeQuestionRef.current = null;
     const currentTabs = tabsRef.current;
     if (currentTabs.length === 1 && currentTabs[0]?.id === id && !closingGroupTabsRef.current.has(id)) return closeWindow();
     const tabToClose = currentTabs.find((tab) => tab.id === id);
@@ -1738,6 +1739,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
             title: tabToMove.title,
             favicon: tabToMove.favicon,
             isPinned: tabToMove.isPinned,
+            isMuted: tabToMove.isMuted,
             group: tabToMove.group,
             history: [...tabToMove.history],
             historyIndex: tabToMove.historyIndex,
@@ -1940,7 +1942,8 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
 
       if (shouldUseLiveWebview) {
         try {
-          targetWebview.loadURL?.(normalizedRequestedUrl);
+          // Failures are reported through did-fail-load.
+          Promise.resolve(targetWebview.loadURL?.(normalizedRequestedUrl)).catch(() => undefined);
           return;
         } catch {
           // Fall back to state-based navigation below.
@@ -2352,6 +2355,12 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     case 'page-up':
       window.scrollBy({ top: -pageStep, left: 0, behavior: 'auto' });
       break;
+    case 'line-down':
+      window.scrollBy({ top: 60, left: 0, behavior: 'auto' });
+      break;
+    case 'line-up':
+      window.scrollBy({ top: -60, left: 0, behavior: 'auto' });
+      break;
     case 'top':
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       break;
@@ -2366,21 +2375,14 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         return;
       }
 
-      const pageStep = Math.max(window.innerHeight * 0.9, 120);
-      if (command === 'page-down') {
-        window.scrollBy({ top: pageStep, left: 0, behavior: 'auto' });
-        return;
-      }
-      if (command === 'page-up') {
-        window.scrollBy({ top: -pageStep, left: 0, behavior: 'auto' });
-        return;
-      }
-      if (command === 'top') {
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-        return;
-      }
-      if (command === 'bottom') {
-        window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: 'auto' });
+      // Built-in pages scroll inside their own container, not the window.
+      const page = document.querySelector<HTMLElement>('.internal-page-scroll[data-active-page]');
+      if (!page) return;
+      if (command === 'top') page.scrollTop = 0;
+      else if (command === 'bottom') page.scrollTop = page.scrollHeight;
+      else {
+        const step = command.startsWith('line') ? 60 : Math.max(page.clientHeight * 0.9, 120);
+        page.scrollTop += command.endsWith('down') ? step : -step;
       }
     },
     [activeId],
@@ -2661,6 +2663,22 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
     ipc.on('webview-close-result', onWebviewCloseResult);
     return () => ipc.off('webview-close-result', onWebviewCloseResult);
   }, [finalizeTabClose]);
+
+  const showCloseQuestion = useEffectEvent((_event: unknown, payload: unknown) => {
+    const request = payload as { bringForward?: boolean; tabId?: string; webContentsId?: number } | null;
+    if (!request?.bringForward) return;
+    const tabId = request.tabId ?? findTabIdForWebContentsId(request.webContentsId ?? -1);
+    if (!tabId || tabId === activeIdRef.current || !tabsRef.current.some((tab) => tab.id === tabId)) return;
+    closeQuestionRef.current = { tabId, returnTo: activeIdRef.current };
+    setActive(tabId);
+  });
+  useEffect(() => {
+    const ipc = electron?.ipcRenderer;
+    if (!ipc) return;
+    const listener = (event: unknown, payload: unknown) => showCloseQuestion(event, payload);
+    ipc.on('site-interaction-request', listener);
+    return () => ipc.off('site-interaction-request', listener);
+  }, []);
 
   useEffect(() => {
     const ipc = electron?.ipcRenderer;
