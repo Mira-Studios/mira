@@ -4454,8 +4454,8 @@ function setupWindowControlsHandlers() {
       groupId?: unknown;
       groups?: unknown;
       isVertical?: unknown;
-      isEditor?: unknown;
       isWebPage?: unknown;
+      isEditor?: unknown;
     };
     const tabId = typeof candidate.tabId === 'string' ? candidate.tabId.trim() : '';
     if (!tabId) return false;
@@ -4499,12 +4499,12 @@ function setupWindowControlsHandlers() {
         label: 'Duplicate',
         click: () => sendCommand('duplicate'),
       },
-      ...(candidate.isWebPage === true ? [{ label: 'Show QR Code', click: () => sendCommand('show-qr-code') }] : []),
       {
         label: isPinned ? 'Unpin Tab' : 'Pin Tab',
         click: () => sendCommand('toggle-pin'),
       },
       { label: 'Add to Quick Navigate', click: () => sendCommand('quick-navigate') },
+      ...(candidate.isWebPage === true ? [{ label: 'Show QR Code', click: () => sendCommand('show-qr-code') }] : []),
       {
         label: 'Add Tab to Group',
         submenu: [

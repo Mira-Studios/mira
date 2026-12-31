@@ -578,7 +578,6 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         label: 'Duplicate',
         onSelect: () => duplicateTab(tabMenuState.tabId),
       },
-      ...(isWebPageUrl(tabs[tabIndex]?.url || '') ? [{ type: 'item' as const, label: 'Show QR Code', onSelect: () => openQrCode(tabMenuState.tabId) }] : []),
       {
         type: 'item',
         label: tabs[tabIndex]?.isPinned ? 'Unpin Tab' : 'Pin Tab',
@@ -588,6 +587,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
         const tab = tabs[tabIndex];
         if (tab) openQuickNavigateEditor({ name: tab.title, url: tab.url, favicon: tab.favicon });
       } },
+      ...(isWebPageUrl(tabs[tabIndex]?.url || '') ? [{ type: 'item' as const, label: 'Show QR Code', onSelect: () => openQrCode(tabMenuState.tabId) }] : []),
       { type: 'separator' },
       { type: 'item', label: 'New Tab Group', onSelect: () => { void createTabGroup(tabMenuState.tabId); } },
       ...groups.filter(group => group.id !== tabs[tabIndex]?.group?.id).map(group => ({
