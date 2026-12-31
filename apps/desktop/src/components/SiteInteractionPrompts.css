@@ -103,6 +103,14 @@
   border-radius: 12px;
   corner-shape: squircle;
 }
+.site-interaction-fields label {
+  display: block;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.site-interaction-fields input {
+  margin-top: 6px;
+}
 .site-interaction-actions {
   display: flex;
   flex-wrap: wrap;
