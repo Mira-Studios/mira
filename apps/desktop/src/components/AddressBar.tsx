@@ -47,6 +47,7 @@ import { getAddressUrl } from '../features/history/addressInput';
 import { getAddressSuggestions, type AddressSuggestion } from '../features/history/addressSuggestions';
 import type { OpenTab } from '../../electron/openTabs';
 import { isEditorUrl, saveEditor } from '../features/editor/editorLifecycle';
+import { useShortcutHint } from '../features/shortcuts/shortcuts';
 import FileTypeIcon from '../features/tabs/FileTypeIcon';
 import GitButton from '../features/git/GitButton';
 import { useGitRepository } from '../features/git/GitProvider';
@@ -482,6 +483,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
 
   const newTabPage = getBrowserSettings().newTabPage;
   const primaryModifierLabel = electron?.isMacOS ? 'Cmd' : 'Ctrl';
+  const shortcutHint = useShortcutHint();
   const openNewWindow = () => {
     if (electron?.ipcRenderer) {
       electron.ipcRenderer.invoke('window-new').catch(() => undefined);
@@ -652,28 +654,28 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     {
       id: 'new-tab',
       label: 'New Tab',
-      shortcut: `${primaryModifierLabel}+T`,
+      shortcut: shortcutHint('new-tab', `${primaryModifierLabel}+T`),
       icon: Plus,
       onSelect: () => newTab(),
     },
     {
       id: 'new-window',
       label: 'New Window',
-      shortcut: `${primaryModifierLabel}+N`,
+      shortcut: shortcutHint('open-window', `${primaryModifierLabel}+N`),
       icon: SquareArrowOutUpRight,
       onSelect: openNewWindow,
     },
     {
       id: 'new-private-window',
       label: 'New Private Window',
-      shortcut: `${primaryModifierLabel}+Shift+N`,
+      shortcut: shortcutHint('new-private-window', `${primaryModifierLabel}+Shift+N`),
       icon: SquareArrowOutUpRight,
       onSelect: () => { void electron?.ipcRenderer.invoke('window-new-private'); },
     },
     {
       id: 'history',
       label: 'History',
-      shortcut: `${primaryModifierLabel}+${electron?.isMacOS ? 'Y' : 'H'}`,
+      shortcut: shortcutHint('open-history', `${primaryModifierLabel}+${electron?.isMacOS ? 'Y' : 'H'}`),
       icon: History,
       onSelect: openHistory,
     },
@@ -686,14 +688,14 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     {
       id: 'downloads',
       label: 'Downloads',
-      shortcut: `${primaryModifierLabel}+J`,
+      shortcut: shortcutHint('open-downloads', `${primaryModifierLabel}+J`),
       icon: Download,
       onSelect: openDownloads,
     },
     {
       id: 'bookmarks',
       label: 'Bookmarks',
-      shortcut: `${primaryModifierLabel}+Shift+O`,
+      shortcut: shortcutHint('open-bookmarks', `${primaryModifierLabel}+Shift+O`),
       icon: Bookmark,
       onSelect: openBookmarks,
     },
@@ -706,7 +708,7 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
     {
       id: 'print',
       label: 'Print...',
-      shortcut: `${primaryModifierLabel}+P`,
+      shortcut: shortcutHint('print-page', `${primaryModifierLabel}+P`),
       icon: Printer,
       onSelect: printPage,
     },
@@ -1283,9 +1285,9 @@ export default function AddressBar({ inputRef, inTopBar = false, side }: Address
         anchor={reloadMenuAnchor}
         onClose={closeReloadMenu}
         entries={[
-          { type: 'item', label: 'Reload', shortcut: `${primaryModifierLabel}+R`, onSelect: reload },
-          { type: 'item', label: 'Hard reload', shortcut: `${primaryModifierLabel}+Shift+R`, onSelect: reloadIgnoringCache },
-          { type: 'item', label: 'Clear cache and reload', shortcut: `${primaryModifierLabel}+${electron?.isMacOS ? 'Option' : 'Alt'}+Shift+R`, onSelect: clearCacheAndReload },
+          { type: 'item', label: 'Reload', shortcut: shortcutHint('reload-tab', `${primaryModifierLabel}+R`), onSelect: reload },
+          { type: 'item', label: 'Hard reload', shortcut: shortcutHint('reload-tab-ignore-cache', `${primaryModifierLabel}+Shift+R`), onSelect: reloadIgnoringCache },
+          { type: 'item', label: 'Clear cache and reload', shortcut: shortcutHint('reload-tab-clear-cache', `${primaryModifierLabel}+${electron?.isMacOS ? 'Option' : 'Alt'}+Shift+R`), onSelect: clearCacheAndReload },
         ]}
       />
     </div>

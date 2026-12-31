@@ -12,6 +12,7 @@ import type { Tab } from './types';
 import miraLogo from '../../assets/mira_logo.png';
 import ContextMenu, { type ContextMenuEntry } from '../../components/ContextMenu';
 import { electron } from '../../electronBridge';
+import { useShortcutHint } from '../shortcuts/shortcuts';
 import {
   BROWSER_SETTINGS_CHANGED_EVENT,
   getBrowserSettings,
@@ -188,6 +189,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
   );
   const isMacOS = electron?.isMacOS ?? false;
   const primaryShortcutLabel = isMacOS ? 'Cmd' : 'Ctrl';
+  const shortcutHint = useShortcutHint();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const prevTabCountRef = useRef(tabs.length);
   const tabElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -568,7 +570,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
       {
         type: 'item',
         label: 'Reload',
-        shortcut: `${primaryShortcutLabel}+R`,
+        shortcut: shortcutHint('reload-tab', `${primaryShortcutLabel}+R`),
         onSelect: () => reloadTab(tabMenuState.tabId),
       },
       ...(isEditorUrl(tabs[tabIndex]?.url || '') ? [{ type: 'item' as const, label: 'Unload Editor', onSelect: () => unloadEditorTab(tabMenuState.tabId) }] : []),
@@ -595,8 +597,8 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
       { type: 'separator' },
       {
         type: 'item',
+        shortcut: shortcutHint('close-tab', `${primaryShortcutLabel}+W`),
         label: 'Close',
-        shortcut: `${primaryShortcutLabel}+W`,
         onSelect: () => closeTab(tabMenuState.tabId),
       },
       {
@@ -628,6 +630,7 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
     closeOtherTabs,
     closeTabsToRight,
     primaryShortcutLabel,
+    shortcutHint,
   ]);
 
   useEffect(() => {
