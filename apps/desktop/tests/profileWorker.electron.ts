@@ -1,11 +1,18 @@
 // Only loaded by profiles.integration.ts from an isolated temporary app.
-import { app, BrowserWindow, dialog, session, Menu, webContents, ipcMain } from 'electron';
+import './backgroundWindows.electron.ts';
+import { app, BrowserWindow, dialog, session, Menu, webContents, ipcMain, safeStorage, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const directory = process.env.MIRA_PROFILE_TEST_CONTROL!;
+// Suites read a reply as soon as it exists, so it must never appear half-written.
+const reply = (name: string, value: unknown) => {
+  const file = path.join(directory, name);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(value));
+  fs.renameSync(`${file}.tmp`, file);
+};
 {
   const handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (channel, listener) => handle(channel,
@@ -26,6 +33,14 @@ if (process.env.MIRA_PERMISSION_TEST === '1') app.on('session-created', target =
     return setHandler(handler);
   };
 });
+const downloadDirectory = process.env.MIRA_DOWNLOAD_TEST_DIR;
+if (downloadDirectory) app.on('session-created', target => target.on('will-download', (_event, item) => {
+  item.setSavePath(path.join(downloadDirectory, item.getFilename()));
+}));
+// Never open the real keychain or ask for a fingerprint.
+safeStorage.encryptString = (text) => Buffer.from(`locked:${Buffer.from(text).toString('hex')}`);
+safeStorage.decryptString = (data) => Buffer.from(data.toString().slice('locked:'.length), 'hex').toString();
+if (process.platform === 'darwin') systemPreferences.canPromptTouchID = () => false;
 let nativeMenu: Menu | null = null;
 if (process.env.MIRA_NATIVE_MENU_TEST === '1') {
   const popup = Menu.prototype.popup;
@@ -41,25 +56,19 @@ process.on('uncaughtException', (error) => {
   app.exit(1);
 });
 app.on('before-quit', () =>
-  fs.writeFileSync(
-    path.join(directory, `${id}-quit.json`),
-    JSON.stringify({ userData: app.getPath('userData'), argv: process.argv }),
-  ),
+  reply(`${id}-quit.json`, { userData: app.getPath('userData'), argv: process.argv }),
 );
 const requestLock = app.requestSingleInstanceLock.bind(app);
 let ownsLock = true;
 app.requestSingleInstanceLock = (...args) => {
   const result = requestLock(...args);
   ownsLock = result;
-  fs.writeFileSync(
-    path.join(directory, `${id}-lock.json`),
-    JSON.stringify({
-      result,
-      userData: app.getPath('userData'),
-      ready: app.isReady(),
-      argv: process.argv,
-    }),
-  );
+  reply(`${id}-lock.json`, {
+    result,
+    userData: app.getPath('userData'),
+    ready: app.isReady(),
+    argv: process.argv,
+  });
   return result;
 };
 const loadFile = BrowserWindow.prototype.loadFile;
@@ -81,7 +90,7 @@ async function run() {
   await import('../electron/main.ts');
   if (!ownsLock) return;
   await app.whenReady();
-  fs.writeFileSync(path.join(directory, `${id}-ready.json`), JSON.stringify({ pid: process.pid }));
+  reply(`${id}-ready.json`, { pid: process.pid });
   const poll = setInterval(async () => {
     if (executing) return;
     let command: {
@@ -90,7 +99,10 @@ async function run() {
       code?: string;
       index?: number;
       value?: string;
+      payload?: unknown;
       file?: string;
+      x?: number;
+      y?: number;
       bounds?: { x: number; y: number; width: number; height: number };
       webContentsId?: number;
       input?: Electron.MouseInputEvent;
@@ -131,7 +143,29 @@ async function run() {
       }
       if (command.action === 'permission-answer') result = permissionAnswer;
       if (command.action === 'shortcut') {
-        win.webContents.send('app-shortcut', command.value);
+        win.webContents.send('app-shortcut', command.value, command.payload);
+        result = true;
+      }
+      if (command.action === 'open-external-url') {
+        app.emit('second-instance', {}, ['mira', '.', command.value], '', null);
+        result = true;
+      }
+      if (command.action === 'click') {
+        // Unlike sendInputEvent, this is routed to the embedded page under the point.
+        const { debugger: client } = win.webContents;
+        if (!client.isAttached()) client.attach();
+        for (const type of ['mousePressed', 'mouseReleased'])
+          await client.sendCommand('Input.dispatchMouseEvent', { type, x: command.x, y: command.y, button: 'left', clickCount: 1 });
+        result = true;
+      }
+      if (command.action === 'page-key') {
+        const guest = webContents.fromId(command.webContentsId!)!;
+        for (const type of ['keyDown', ...(command.value === 'Enter' ? ['char'] : []), 'keyUp'] as const)
+          guest.sendInputEvent({ type: type as 'keyDown', keyCode: command.value!, modifiers: command.input?.modifiers });
+        result = true;
+      }
+      if (command.action === 'page-type') {
+        await webContents.fromId(command.webContentsId!)!.insertText(command.value!);
         result = true;
       }
       if (command.action === 'menu-snapshot') result = nativeMenu?.items.map(item => item.label) ?? [];
@@ -225,16 +259,10 @@ async function run() {
         fs.writeFileSync(command.file!, (await win.webContents.capturePage()).toPNG());
         result = true;
       }
-      fs.writeFileSync(
-        path.join(directory, `${id}-${command.id}.json`),
-        JSON.stringify({ ok: true, result: result ?? null }),
-      );
+      reply(`${id}-${command.id}.json`, { ok: true, result: result ?? null });
       if (command.action === 'quit') app.quit();
     } catch (error) {
-      fs.writeFileSync(
-        path.join(directory, `${id}-${command.id}.json`),
-        JSON.stringify({ ok: false, error: String(error) }),
-      );
+      reply(`${id}-${command.id}.json`, { ok: false, error: String(error) });
     } finally {
       executing = false;
     }
