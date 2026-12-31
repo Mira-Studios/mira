@@ -18,9 +18,9 @@ import { useBookmarks } from '../bookmarks/BookmarksProvider';
 import { findBookmarkByUrl } from '../bookmarks/bookmarkTree';
 import miraLogo from '../../assets/mira_logo.png';
 import { type Tab } from './types';
-import { closeSplit, getSplitPartner, openSplit } from './splitView';
 import { addClosedTab, restoreClosedEntry, type RecentlyClosedEntry } from './recentlyClosed';
 import { orderPinnedTabs, moveTabInGroup } from './pinnedTabs';
+import { closeSplit, getSplitPartner, openSplit } from './splitView';
 import { nextPageZoom, type PageZoomAction } from '../../../electron/pageZoomPolicy';
 import { getNavigationMetadata, getUpdatedFavicon, type NavigationMetadata } from './tabMetadata';
 import {
@@ -2427,7 +2427,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       setTabs((currentTabs) => {
         let changed = false;
         const nextTabs = currentTabs.map((tab) => {
-          if (tab.id === activeId || tab.id === splitPartnerId) {
+          if (tab.id === activeId || tab.id === getSplitPartner(currentTabs, activeId)?.id) {
             if (tab.editorUnloaded) return tab;
             if (tab.isSleeping) {
               changed = true;
@@ -2480,8 +2480,9 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
       let nextCheckInMs: number | null = null;
 
       for (const tab of tabs) {
-        if (tab.id === activeId || tab.id === splitPartnerId || tab.id === pipSourceTabId || tab.isSleeping || tab.editorDirty || tab.restoreDeferred || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) continue;
+        if (tab.id === activeId || tab.id === pipSourceTabId || tab.isSleeping || tab.editorDirty || tab.restoreDeferred || hasDevTools(tab.id) || Object.values(pendingTabPrompts).some(request => (request.tabId || !request.app) && promptMatchesTab(request, { tabId: tab.id, webContentsId: getWebContentsIdForTab(tab.id) }))) continue;
         const remainingMs = Math.max(tab.lastActiveAt + tabSleepAfterMs - now, 0);
+        if (tab.id === getSplitPartner(tabs, activeId)?.id) continue;
         if (nextCheckInMs === null || remainingMs < nextCheckInMs) {
           nextCheckInMs = remainingMs;
         }
@@ -2503,7 +2504,7 @@ export default function TabsProvider({ children }: { children: React.ReactNode }
         tabSleepTimerRef.current = null;
       }
     };
-  }, [tabs, activeId, splitPartnerId, tabSleepAfterMs, dockedDevToolsIds, pipSourceTabId, pendingTabPrompts, getWebContentsIdForTab]);
+  }, [tabs, activeId, tabSleepAfterMs, dockedDevToolsIds, pipSourceTabId, pendingTabPrompts, getWebContentsIdForTab]);
 
   // Capturing a sleeping tab updates the tabs array. Only resume animations
   // when the view actually wakes, rather than on each state update.

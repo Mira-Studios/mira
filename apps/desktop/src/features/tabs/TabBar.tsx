@@ -704,7 +704,22 @@ export default function TabBar({ orientation = 'horizontal' }: { orientation?: '
 
     ipc.on('tab-native-context-command', onNativeContextCommand);
     return () => ipc.off('tab-native-context-command', onNativeContextCommand);
-  }, [newTabToRight, reloadTab, unloadEditorTab, duplicateTab, openSplitView, closeSplitView, toggleTabPinned, createTabGroup, moveTabToGroup, closeTab, closeOtherTabs, closeTabsToRight, orientation, tabs]);
+  }, [
+    newTabToRight,
+    reloadTab,
+    unloadEditorTab,
+    duplicateTab,
+    openSplitView,
+    closeSplitView,
+    toggleTabPinned,
+    createTabGroup,
+    moveTabToGroup,
+    closeTab,
+    closeOtherTabs,
+    closeTabsToRight,
+    orientation,
+    tabs,
+  ]);
 
   useEffect(() => {
     if (!draggingTabId) return;
